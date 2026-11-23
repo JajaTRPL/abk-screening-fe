@@ -1,0 +1,121 @@
+import { Field, Toggle, inputClass } from "../../../components/ui/Form";
+import { TEST_LEVELS, testLevelLabel, type TestLevel } from "../../../lib/superadmin";
+import type { Kategori } from "../../../lib/testsApi";
+
+export interface TestInfo {
+  nama: string;
+  /** null = belum dipilih (hanya saat membuat tes baru). */
+  level: TestLevel | null;
+  deskripsi: string;
+  aktif: boolean;
+  /** Domain yang ditelusuri; wajib untuk tes Level 2 baru. */
+  domainId: number | null;
+}
+
+export function testInfoErrors(info: TestInfo, needsDomain: boolean) {
+  return {
+    nama: info.nama.trim().length < 3 ? "Nama tes minimal 3 karakter." : null,
+    level: info.level === null ? "Pilih level tes." : null,
+    deskripsi: !info.deskripsi.trim() ? "Deskripsi tes wajib diisi." : null,
+    domain: needsDomain && info.level === 2 && info.domainId === null ? "Pilih domain yang ditelusuri." : null,
+  };
+}
+
+export function hasTestInfoError(info: TestInfo, needsDomain: boolean) {
+  return Object.values(testInfoErrors(info, needsDomain)).some(Boolean);
+}
+
+/** Isian informasi tes, dipakai di modal "Buat Tes" dan edit ringkasan. */
+export default function TestInfoFields({
+  value,
+  onChange,
+  showErrors,
+  statusHint,
+  creating = false,
+  domains = [],
+}: {
+  value: TestInfo;
+  onChange: (v: TestInfo) => void;
+  showErrors: boolean;
+  statusHint: string;
+  /** true = tes baru: level dan domain masih bisa dipilih. Setelah dibuat keduanya terkunci. */
+  creating?: boolean;
+  domains?: Kategori[];
+}) {
+  const set = <K extends keyof TestInfo>(k: K, v: TestInfo[K]) => onChange({ ...value, [k]: v });
+  const errors = showErrors ? testInfoErrors(value, creating) : null;
+
+  return (
+    <>
+      <Field label="Nama Tes" htmlFor="test-nama" required error={errors?.nama}>
+        <textarea
+          id="test-nama"
+          rows={value.nama.length > 60 ? 2 : 1}
+          value={value.nama}
+          onChange={(e) => set("nama", e.target.value)}
+          placeholder="Masukkan nama tes"
+          className={`${inputClass} resize-none`}
+        />
+      </Field>
+      <Field
+        label="Level"
+        htmlFor="test-level"
+        required
+        error={errors?.level}
+      >
+        <select
+          id="test-level"
+          title={creating ? undefined : "Level tidak dapat diubah setelah tes dibuat."}
+          value={value.level ?? ""}
+          disabled={!creating}
+          onChange={(e) =>
+            onChange({
+              ...value,
+              level: e.target.value ? (Number(e.target.value) as TestLevel) : null,
+              domainId: null,
+            })
+          }
+          className={`${inputClass} disabled:bg-slate-50 ${value.level === null ? "text-slate-400" : ""}`}
+        >
+          <option value="" disabled>
+            Pilih Level Tes
+          </option>
+          {TEST_LEVELS.map((l) => (
+            <option key={l} value={l} className="text-slate-900">
+              {testLevelLabel(l)}
+            </option>
+          ))}
+        </select>
+      </Field>
+      {creating && value.level === 2 && (
+        <Field label="Domain yang Ditelusuri" htmlFor="test-domain" required error={errors?.domain}>
+          <select
+            id="test-domain"
+            value={value.domainId ?? ""}
+            onChange={(e) => set("domainId", e.target.value ? Number(e.target.value) : null)}
+            className={`${inputClass} ${value.domainId === null ? "text-slate-400" : ""}`}
+          >
+            <option value="" disabled>
+              Pilih domain
+            </option>
+            {domains.map((d) => (
+              <option key={d.id} value={d.id} className="text-slate-900">
+                {d.nama}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+      <Field label="Deskripsi" htmlFor="test-desc" required error={errors?.deskripsi}>
+        <input
+          id="test-desc"
+          value={value.deskripsi}
+          onChange={(e) => set("deskripsi", e.target.value)}
+          placeholder="Masukkan deskripsi tes"
+          className={inputClass}
+        />
+      </Field>
+      <Toggle checked={value.aktif} onChange={(v) => set("aktif", v)} label="Status Tes" description={statusHint} />
+    </>
+  );
+}

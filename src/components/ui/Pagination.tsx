@@ -1,0 +1,77 @@
+import { useEffect, useState } from "react";
+import { ChevronLeftIcon, ChevronRightIcon } from "./Icons";
+
+/** Potong daftar per halaman; kembali ke halaman 1 bila isi daftar berubah. */
+export function usePagination<T>(items: T[], perPage: number) {
+  const [page, setPage] = useState(1);
+  const pages = Math.max(1, Math.ceil(items.length / perPage));
+
+  useEffect(() => {
+    if (page > pages) setPage(pages);
+  }, [page, pages]);
+
+  const current = Math.min(page, pages);
+  const start = (current - 1) * perPage;
+  return {
+    page: current,
+    pages,
+    setPage,
+    slice: items.slice(start, start + perPage),
+    from: items.length === 0 ? 0 : start + 1,
+    to: Math.min(start + perPage, items.length),
+    total: items.length,
+  };
+}
+
+interface Props {
+  page: number;
+  pages: number;
+  from: number;
+  to: number;
+  total: number;
+  unit: string;
+  onChange: (page: number) => void;
+}
+
+export default function Pagination({ page, pages, from, to, total, unit, onChange }: Props) {
+  const btn =
+    "flex h-7 min-w-7 items-center justify-center rounded-md border px-2 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-40";
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 px-2 pt-3 text-xs text-slate-500">
+      <span>
+        Menampilkan {from}–{to} dari {total} {unit}
+      </span>
+      <div className="flex items-center gap-1">
+        <button
+          onClick={() => onChange(page - 1)}
+          disabled={page === 1}
+          aria-label="Halaman sebelumnya"
+          className={`${btn} border-slate-200 text-slate-600 hover:bg-slate-50`}
+        >
+          <ChevronLeftIcon className="h-3.5 w-3.5" />
+        </button>
+        {Array.from({ length: pages }, (_, i) => i + 1).map((n) => (
+          <button
+            key={n}
+            onClick={() => onChange(n)}
+            className={`${btn} ${
+              n === page
+                ? "border-brand-500 bg-brand-500 text-white"
+                : "border-slate-200 text-slate-600 hover:bg-slate-50"
+            }`}
+          >
+            {n}
+          </button>
+        ))}
+        <button
+          onClick={() => onChange(page + 1)}
+          disabled={page === pages}
+          aria-label="Halaman berikutnya"
+          className={`${btn} border-slate-200 text-slate-600 hover:bg-slate-50`}
+        >
+          <ChevronRightIcon className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    </div>
+  );
+}
