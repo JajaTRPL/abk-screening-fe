@@ -41,7 +41,7 @@ export function KelasFormModal({
   token: string;
   kelas: KelasDto | null;
   onClose: () => void;
-  onSaved: (k: KelasDto) => void;
+  onSaved: (k: KelasDto, message: string) => void;
 }) {
   const [nama, setNama] = useState(kelas?.nama ?? "");
   const [tingkat, setTingkat] = useState(kelas?.tingkat ?? 1);
@@ -52,8 +52,16 @@ export function KelasFormModal({
 
   const ta = /^(\d{4})\/(\d{4})$/.exec(tahunAjaran);
   const errors = {
-    nama: nama.trim().length === 0 ? "Nama kelas wajib diisi." : nama.trim().length > 20 ? "Maksimal 20 karakter." : null,
-    tahunAjaran: !ta || Number(ta[2]) !== Number(ta[1]) + 1 ? "Format YYYY/YYYY berurutan, contoh 2026/2027." : null,
+    nama:
+      nama.trim().length === 0
+        ? "Nama kelas wajib diisi."
+        : nama.trim().length > 20
+          ? "Nama kelas maksimal 20 karakter."
+          : null,
+    tahunAjaran:
+      !ta || Number(ta[2]) !== Number(ta[1]) + 1
+        ? "Tahun ajaran harus berformat YYYY/YYYY dengan tahun berurutan, contoh 2026/2027."
+        : null,
   };
 
   async function submit(e: React.FormEvent) {
@@ -64,7 +72,8 @@ export function KelasFormModal({
     setError(null);
     try {
       const input = { nama: nama.trim(), tingkat, tahun_ajaran: tahunAjaran };
-      onSaved(kelas ? await updateKelas(token, kelas.id, input) : await createKelas(token, input));
+      const res = kelas ? await updateKelas(token, kelas.id, input) : await createKelas(token, input);
+      onSaved(res.data, res.message);
     } catch (err) {
       setError(errorMessage(err));
       setSaving(false);
@@ -110,7 +119,7 @@ export function SiswaFormModal({
   kelasList: KelasDto[];
   defaultKelasId?: number;
   onClose: () => void;
-  onSaved: (s: SiswaDto) => void;
+  onSaved: (s: SiswaDto, message: string) => void;
 }) {
   const [nama, setNama] = useState(siswa?.nama ?? "");
   const [nisn, setNisn] = useState(siswa?.nisn ?? "");
@@ -122,10 +131,20 @@ export function SiswaFormModal({
   const [error, setError] = useState<string | null>(null);
 
   const errors = {
-    nama: nama.trim().length < 3 ? "Nama lengkap minimal 3 karakter." : null,
-    nisn: !/^\d{10}$/.test(nisn) ? "NISN terdiri dari 10 digit angka." : null,
-    tanggalLahir: !tanggalLahir ? "Tanggal lahir wajib diisi." : null,
-    kelas: kelasId === "" ? "Pilih kelas. Tambahkan kelas terlebih dahulu bila belum ada." : null,
+    nama:
+      nama.trim().length === 0
+        ? "Nama siswa wajib diisi."
+        : nama.trim().length < 3
+          ? "Nama siswa minimal 3 karakter."
+          : null,
+    nisn: !/^\d{10}$/.test(nisn) ? "NISN harus terdiri dari 10 digit angka." : null,
+    tanggalLahir: !tanggalLahir
+      ? "Tanggal lahir harus berformat YYYY-MM-DD dan merupakan tanggal yang valid."
+      : tanggalLahir > new Date().toISOString().slice(0, 10)
+        ? "Tanggal lahir tidak boleh di masa depan."
+        : null,
+    // Tidak ada padanan di backend: kelas belum dibuat sama sekali.
+    kelas: kelasId === "" ? "Kelas tidak ditemukan. Tambahkan kelas terlebih dahulu." : null,
   };
 
   async function submit(e: React.FormEvent) {
@@ -136,7 +155,8 @@ export function SiswaFormModal({
     setError(null);
     try {
       const input = { nama: nama.trim(), nisn, tanggal_lahir: tanggalLahir, jenis_kelamin: jk, kelas_id: kelasId };
-      onSaved(siswa ? await updateSiswa(token, siswa.id, input) : await createSiswa(token, input));
+      const res = siswa ? await updateSiswa(token, siswa.id, input) : await createSiswa(token, input);
+      onSaved(res.data, res.message);
     } catch (err) {
       setError(errorMessage(err));
       setSaving(false);

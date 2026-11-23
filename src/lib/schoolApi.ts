@@ -12,6 +12,12 @@ export type JenisKelamin = "L" | "P";
 export type TinjauanStatus = "belum_ditinjau" | "sudah_ditinjau" | "dirujuk";
 export type Tahap = "level1" | "level2";
 
+/** Hasil aksi ubah data: data dari backend beserta pesan suksesnya untuk ditampilkan apa adanya. */
+export interface Mutasi<T = undefined> {
+  data: T;
+  message: string;
+}
+
 export interface Paged<T> {
   items: T[];
   pagination: Pagination;
@@ -136,16 +142,21 @@ export async function fetchKelas(token: string, signal?: AbortSignal) {
   return (await api<KelasDto[]>(token, "/sekolah/kelas", { signal })).data;
 }
 
-export async function createKelas(token: string, input: { nama: string; tingkat: number; tahun_ajaran: string }) {
-  return (await api<KelasDto>(token, "/sekolah/kelas", { method: "POST", body: input })).data;
+export async function createKelas(token: string, input: { nama: string; tingkat: number; tahun_ajaran: string }): Promise<Mutasi<KelasDto>> {
+  return api<KelasDto>(token, "/sekolah/kelas", { method: "POST", body: input });
 }
 
-export async function updateKelas(token: string, id: number, input: { nama?: string; tingkat?: number; tahun_ajaran?: string }) {
-  return (await api<KelasDto>(token, `/sekolah/kelas/${id}`, { method: "PATCH", body: input })).data;
+export async function updateKelas(
+  token: string,
+  id: number,
+  input: { nama?: string; tingkat?: number; tahun_ajaran?: string },
+): Promise<Mutasi<KelasDto>> {
+  return api<KelasDto>(token, `/sekolah/kelas/${id}`, { method: "PATCH", body: input });
 }
 
-export async function deleteKelas(token: string, id: number) {
-  await api(token, `/sekolah/kelas/${id}`, { method: "DELETE" });
+export async function deleteKelas(token: string, id: number): Promise<Mutasi> {
+  const { message } = await api(token, `/sekolah/kelas/${id}`, { method: "DELETE" });
+  return { data: undefined, message };
 }
 
 // ---------------------------------------------------------------- Siswa
@@ -159,16 +170,17 @@ export async function fetchSiswa(
   return { items: data, pagination: pagination! };
 }
 
-export async function createSiswa(token: string, input: SiswaInput) {
-  return (await api<SiswaDto>(token, "/sekolah/siswa", { method: "POST", body: input })).data;
+export async function createSiswa(token: string, input: SiswaInput): Promise<Mutasi<SiswaDto>> {
+  return api<SiswaDto>(token, "/sekolah/siswa", { method: "POST", body: input });
 }
 
-export async function updateSiswa(token: string, id: number, input: Partial<SiswaInput>) {
-  return (await api<SiswaDto>(token, `/sekolah/siswa/${id}`, { method: "PATCH", body: input })).data;
+export async function updateSiswa(token: string, id: number, input: Partial<SiswaInput>): Promise<Mutasi<SiswaDto>> {
+  return api<SiswaDto>(token, `/sekolah/siswa/${id}`, { method: "PATCH", body: input });
 }
 
-export async function deleteSiswa(token: string, id: number) {
-  await api(token, `/sekolah/siswa/${id}`, { method: "DELETE" });
+export async function deleteSiswa(token: string, id: number): Promise<Mutasi> {
+  const { message } = await api(token, `/sekolah/siswa/${id}`, { method: "DELETE" });
+  return { data: undefined, message };
 }
 
 // ---------------------------------------------------------------- Sesi skrining
@@ -193,22 +205,23 @@ export async function createSesi(token: string, input: { nama: string; waktu_mul
     waktu_mulai: input.waktu_mulai.toISOString(),
     waktu_selesai: input.waktu_selesai.toISOString(),
   };
-  return (await api<SesiDto>(token, "/sekolah/sesi", { method: "POST", body })).data;
+  return api<SesiDto>(token, "/sekolah/sesi", { method: "POST", body }) as Promise<Mutasi<SesiDto>>;
 }
 
 /** Membuka sesi yang masih menunggu sekarang juga (waktu mulai dimajukan ke saat ini). */
 export async function startSesiNow(token: string, id: number) {
   const body = { waktu_mulai: new Date().toISOString() };
-  return (await api<SesiDto>(token, `/sekolah/sesi/${id}`, { method: "PATCH", body })).data;
+  return api<SesiDto>(token, `/sekolah/sesi/${id}`, { method: "PATCH", body }) as Promise<Mutasi<SesiDto>>;
 }
 
 /** Menutup sesi aktif sekarang. Sesi yang ditutup tidak bisa dibuka lagi. */
-export async function tutupSesi(token: string, id: number) {
-  return (await api<SesiDto>(token, `/sekolah/sesi/${id}/tutup`, { method: "POST" })).data;
+export async function tutupSesi(token: string, id: number): Promise<Mutasi<SesiDto>> {
+  return api<SesiDto>(token, `/sekolah/sesi/${id}/tutup`, { method: "POST" });
 }
 
-export async function deleteSesi(token: string, id: number) {
-  await api(token, `/sekolah/sesi/${id}`, { method: "DELETE" });
+export async function deleteSesi(token: string, id: number): Promise<Mutasi> {
+  const { message } = await api(token, `/sekolah/sesi/${id}`, { method: "DELETE" });
+  return { data: undefined, message };
 }
 
 // ---------------------------------------------------------------- Hasil & tinjauan
@@ -227,8 +240,12 @@ export async function fetchHasil(token: string, id: number, signal?: AbortSignal
   return (await api<HasilDetail>(token, `/sekolah/hasil/${id}`, { signal })).data;
 }
 
-export async function saveTinjauan(token: string, id: number, input: { status: TinjauanStatus; catatan: string }) {
-  return (await api<Tinjauan>(token, `/sekolah/hasil/${id}/tinjauan`, { method: "PUT", body: input })).data;
+export async function saveTinjauan(
+  token: string,
+  id: number,
+  input: { status: TinjauanStatus; catatan: string },
+): Promise<Mutasi<Tinjauan>> {
+  return api<Tinjauan>(token, `/sekolah/hasil/${id}/tinjauan`, { method: "PUT", body: input });
 }
 
 // ---------------------------------------------------------------- Label tampilan

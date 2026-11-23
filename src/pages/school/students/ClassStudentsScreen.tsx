@@ -51,8 +51,8 @@ export default function ClassStudentsScreen({ token, kelasId, kelasNama, onBack 
   async function hapus(s: SiswaDto) {
     setDeleting(null);
     try {
-      await deleteSiswa(token, s.id);
-      setNotice({ ok: true, text: `${s.nama} dihapus.` });
+      const res = await deleteSiswa(token, s.id);
+      setNotice({ ok: true, text: res.message });
       reload();
     } catch (err) {
       setNotice({ ok: false, text: errorMessage(err) });
@@ -139,9 +139,9 @@ export default function ClassStudentsScreen({ token, kelasId, kelasNama, onBack 
           kelasList={kelasReq.data ?? []}
           defaultKelasId={kelasId}
           onClose={() => setEditing(null)}
-          onSaved={(s) => {
+          onSaved={(_, message) => {
             setEditing(null);
-            setNotice({ ok: true, text: `Data ${s.nama} tersimpan.` });
+            setNotice({ ok: true, text: message });
             reload();
           }}
         />

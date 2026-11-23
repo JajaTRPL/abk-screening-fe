@@ -205,9 +205,9 @@ function TinjauanCard({ token, hasil }: { token: string; hasil: HasilDetail }) {
     setSaving(true);
     setMessage(null);
     try {
-      const t = await saveTinjauan(token, hasil.id, { status, catatan: catatan.trim() });
-      setSaved(t);
-      setMessage({ ok: true, text: "Tinjauan tersimpan." });
+      const res = await saveTinjauan(token, hasil.id, { status, catatan: catatan.trim() });
+      setSaved(res.data);
+      setMessage({ ok: true, text: res.message });
     } catch (err) {
       setMessage({ ok: false, text: errorMessage(err) });
     } finally {

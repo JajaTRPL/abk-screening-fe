@@ -9,7 +9,8 @@ import { createSesi } from "../../../lib/schoolApi";
 interface Props {
   token: string;
   onCancel: () => void;
-  onCreated: (sessionId: number) => void;
+  /** `message` = pesan sukses dari backend, ditampilkan di halaman pantau. */
+  onCreated: (sessionId: number, message: string) => void;
 }
 
 const DEFAULT_DURASI_MS = 2 * 60 * 60 * 1000;
@@ -48,8 +49,8 @@ export default function CreateSessionScreen({ token, onCancel, onCreated }: Prop
     setSaving(true);
     setServerError(null);
     try {
-      const sesi = await createSesi(token, { nama: nama.trim(), waktu_mulai: tMulai, waktu_selesai: tSelesai });
-      onCreated(sesi.id);
+      const res = await createSesi(token, { nama: nama.trim(), waktu_mulai: tMulai, waktu_selesai: tSelesai });
+      onCreated(res.data.id, res.message);
     } catch (err) {
       setServerError(errorMessage(err));
       setSaving(false);

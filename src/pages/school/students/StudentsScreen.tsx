@@ -31,8 +31,8 @@ export default function StudentsScreen({ token, onOpenClass }: Props) {
   async function hapusKelas(k: KelasDto) {
     setDeletingKelas(null);
     try {
-      await deleteKelas(token, k.id);
-      setNotice({ ok: true, text: `Kelas ${k.nama} dihapus.` });
+      const res = await deleteKelas(token, k.id);
+      setNotice({ ok: true, text: res.message });
       reload();
     } catch (err) {
       setNotice({ ok: false, text: errorMessage(err) });
@@ -129,9 +129,9 @@ export default function StudentsScreen({ token, onOpenClass }: Props) {
           siswa={null}
           kelasList={kelas}
           onClose={() => setAddingSiswa(false)}
-          onSaved={(s) => {
+          onSaved={(_, message) => {
             setAddingSiswa(false);
-            setNotice({ ok: true, text: `${s.nama} berhasil ditambahkan ke kelas ${s.kelas.nama}.` });
+            setNotice({ ok: true, text: message });
             reload();
           }}
         />
@@ -141,9 +141,9 @@ export default function StudentsScreen({ token, onOpenClass }: Props) {
           token={token}
           kelas={editingKelas === "new" ? null : editingKelas}
           onClose={() => setEditingKelas(null)}
-          onSaved={(k) => {
+          onSaved={(_, message) => {
             setEditingKelas(null);
-            setNotice({ ok: true, text: `Kelas ${k.nama} tersimpan.` });
+            setNotice({ ok: true, text: message });
             reload();
           }}
         />

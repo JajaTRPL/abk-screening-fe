@@ -20,16 +20,19 @@ import { useApi } from "../../../lib/useApi";
 interface Props {
   token: string;
   sessionId: number;
+  /** Pesan sukses dari langkah sebelumnya, mis. "Sesi skrining berhasil dibuat." */
+  initialNotice?: string;
   onBack: () => void;
   onViewResults: () => void;
 }
 
 const POLL_MS = 5000;
 
-export default function SessionMonitorScreen({ token, sessionId, onBack, onViewResults }: Props) {
+export default function SessionMonitorScreen({ token, sessionId, initialNotice, onBack, onViewResults }: Props) {
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(initialNotice ?? null);
 
   const { data, error, reload } = useApi(
     async (signal) => {
@@ -51,11 +54,13 @@ export default function SessionMonitorScreen({ token, sessionId, onBack, onViewR
     return () => clearInterval(t);
   }, [status, reload]);
 
-  async function run(action: () => Promise<unknown>) {
+  async function run(action: () => Promise<{ message: string }>) {
     setBusy(true);
     setActionError(null);
+    setNotice(null);
     try {
-      await action();
+      const res = await action();
+      setNotice(res.message);
       reload();
     } catch (err) {
       setActionError(errorMessage(err));
@@ -101,6 +106,7 @@ export default function SessionMonitorScreen({ token, sessionId, onBack, onViewR
         </div>
       )}
 
+      {notice && <p className="mt-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</p>}
       {error && <ErrorBanner message={error} onRetry={reload} className="mt-4" />}
       {actionError && <ErrorBanner message={actionError} className="mt-4" />}
 

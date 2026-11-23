@@ -21,7 +21,7 @@ function initialsOf(nama: string) {
 type View =
   | { name: "page" }
   | { name: "create" }
-  | { name: "monitor"; sessionId: number }
+  | { name: "monitor"; sessionId: number; notice?: string }
   | { name: "class"; kelasId: number; kelasNama: string }
   | { name: "session-result"; sessionId: number }
   | { name: "student-result"; sessionId: number; hasilId: number };
@@ -52,7 +52,7 @@ export default function SchoolApp({ session, onLogout }: { session: Session; onL
           <CreateSessionScreen
             token={token}
             onCancel={() => show("sessions")}
-            onCreated={(id) => show("sessions", { name: "monitor", sessionId: id })}
+            onCreated={(id, message) => show("sessions", { name: "monitor", sessionId: id, notice: message })}
           />
         );
       case "monitor":
@@ -60,6 +60,7 @@ export default function SchoolApp({ session, onLogout }: { session: Session; onL
           <SessionMonitorScreen
             token={token}
             sessionId={view.sessionId}
+            initialNotice={view.notice}
             onBack={() => show("sessions")}
             onViewResults={() => show("results", { name: "session-result", sessionId: view.sessionId })}
           />
