@@ -43,8 +43,9 @@ function buildUrl(path: string, query?: Query) {
   return `${API_URL}${path}${s ? `?${s}` : ""}`;
 }
 
+/** `token` null untuk endpoint publik (alur orang tua/wali). */
 export async function api<T = unknown>(
-  token: string,
+  token: string | null,
   path: string,
   { method = "GET", query, body, signal }: ApiOptions = {},
 ): Promise<ApiResult<T>> {
@@ -54,7 +55,7 @@ export async function api<T = unknown>(
       method,
       signal,
       headers: {
-        Authorization: `Bearer ${token}`,
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -71,7 +72,7 @@ export async function api<T = unknown>(
     // Bukan JSON; pesan default dipakai di bawah.
   }
 
-  if (res.status === 401) onUnauthorized?.();
+  if (res.status === 401 && token) onUnauthorized?.();
   if (!res.ok || json.success === false) {
     throw new ApiError(json.message ?? `Permintaan gagal (HTTP ${res.status}).`, res.status);
   }

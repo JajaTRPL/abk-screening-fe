@@ -1,63 +1,89 @@
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import InfoStrip from "../../../components/school/InfoStrip";
 import DataTable, { LinkButton, type Column } from "../../../components/ui/DataTable";
+import ErrorBanner from "../../../components/ui/ErrorBanner";
 import { Card } from "../../../components/ui/Form";
 import { FolderIcon, SearchIcon } from "../../../components/ui/Icons";
 import PageHeader from "../../../components/ui/PageHeader";
-import Pagination, { usePagination } from "../../../components/ui/Pagination";
-import { LEVEL1_DOMAINS, scoreLevel1 } from "../../../lib/dsm";
+import Pagination from "../../../components/ui/Pagination";
+import { errorMessage } from "../../../lib/api";
+import { formatTanggalPanjang } from "../../../lib/school";
 import {
-  STUDENT_STATUS,
   TAHAP_LABEL,
-  formatTanggalPanjang,
-  tahapFor,
-  type ScreeningSession,
-  type SessionStudent,
+  TINJAUAN_LABEL,
+  fetchHasilSesi,
+  fetchSesi,
+  type HasilRow,
+  type SesiDetail,
   type Tahap,
-} from "../../../lib/session";
-import { useStore } from "../../../store/context";
+} from "../../../lib/schoolApi";
+import { serverPager } from "../../../lib/serverPager";
+import { useApi } from "../../../lib/useApi";
 
 interface Props {
-  sessionId: string;
+  token: string;
+  sessionId: number;
   onBack: () => void;
-  onViewStudent: (studentId: string) => void;
+  onViewStudent: (hasilId: number) => void;
 }
 
-type Row = SessionStudent & { tahap: Tahap | null };
+const PER_PAGE = 10;
 
 const TAHAP_CHIP: Record<Tahap, string> = {
   level1: "bg-emerald-100 text-emerald-700",
   level2: "bg-orange-50 text-orange-700",
 };
 
-export default function SessionResultScreen({ sessionId, onBack, onViewStudent }: Props) {
-  const { sessions } = useStore();
-  const session = sessions.find((s) => s.id === sessionId);
+export default function SessionResultScreen({ token, sessionId, onBack, onViewStudent }: Props) {
   const [query, setQuery] = useState("");
+  const [search, setSearch] = useState("");
   const [tahap, setTahap] = useState<Tahap | "">("");
+  const [page, setPage] = useState(1);
+  const [exportError, setExportError] = useState<string | null>(null);
 
-  const rows: Row[] = useMemo(
-    () => session?.students.map((st) => ({ ...st, tahap: st.status === "selesai" ? tahapFor(st) : null })) ?? [],
-    [session],
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setSearch(query.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [query]);
+
+  const sesiReq = useApi((signal) => fetchSesi(token, sessionId, signal), [token, sessionId]);
+  const hasilReq = useApi(
+    (signal) => fetchHasilSesi(token, sessionId, { page, limit: PER_PAGE, search, tahap }, signal),
+    [token, sessionId, page, search, tahap],
   );
-  const q = query.trim().toLowerCase();
-  const filtered = rows.filter((r) => r.nama.toLowerCase().includes(q) && (!tahap || r.tahap === tahap));
-  const pager = usePagination(filtered, 10);
 
-  if (!session) return <p className="text-sm text-slate-500">Sesi tidak ditemukan.</p>;
+  const sesi = sesiReq.data;
+  const rows = hasilReq.data?.items ?? [];
 
-  const level1 = rows.filter((r) => r.tahap).length;
-  const level2 = rows.filter((r) => r.tahap === "level2").length;
+  if (!sesi) {
+    return sesiReq.error ? (
+      <ErrorBanner message={sesiReq.error} onRetry={sesiReq.reload} />
+    ) : (
+      <p className="text-sm text-slate-500">Memuat hasil sesi...</p>
+    );
+  }
 
-  const columns: Column<Row>[] = [
-    { key: "nama", header: "Nama Siswa", card: "title", cell: (r) => <span className="font-semibold text-slate-900">{r.nama}</span> },
-    { key: "kelas", header: "Kelas", cell: (r) => <span className="text-slate-600">{r.kelas}</span> },
+  async function exportCsv(s: SesiDetail) {
+    setExportError(null);
+    try {
+      await downloadSessionCsv(token, s);
+    } catch (err) {
+      setExportError(errorMessage(err));
+    }
+  }
+
+  const columns: Column<HasilRow>[] = [
+    { key: "nama", header: "Nama Siswa", card: "title", cell: (r) => <span className="font-semibold text-slate-900">{r.siswa.nama}</span> },
+    { key: "kelas", header: "Kelas", cell: (r) => <span className="text-slate-600">{r.siswa.kelas.nama}</span> },
     {
       key: "tahap",
       header: "Tahap Skrining",
       card: "badge",
       cell: (r) =>
-        r.tahap ? (
+        r.level1_selesai ? (
           <span className={`inline-block whitespace-nowrap rounded-full px-3 py-1 text-sm font-medium ${TAHAP_CHIP[r.tahap]}`}>
             {TAHAP_LABEL[r.tahap]}
           </span>
@@ -69,10 +95,15 @@ export default function SessionResultScreen({ sessionId, onBack, onViewStudent }
       key: "status",
       header: "Status",
       cell: (r) => (
-        <span className={r.status === "selesai" ? "font-semibold text-emerald-600" : "text-slate-500"}>
-          {STUDENT_STATUS[r.status].label}
+        <span className={r.selesai ? "font-semibold text-emerald-600" : "text-slate-500"}>
+          {r.selesai ? "Selesai" : "Belum Selesai"}
         </span>
       ),
+    },
+    {
+      key: "tinjauan",
+      header: "Tinjauan",
+      cell: (r) => <span className="text-slate-600">{TINJAUAN_LABEL[r.tinjauan]}</span>,
     },
     {
       key: "aksi",
@@ -80,7 +111,7 @@ export default function SessionResultScreen({ sessionId, onBack, onViewStudent }
       card: "actions",
       className: "text-right whitespace-nowrap",
       cell: (r) =>
-        r.tahap ? (
+        r.level1_selesai ? (
           <LinkButton onClick={() => onViewStudent(r.id)}>Lihat Detail</LinkButton>
         ) : (
           <span className="text-sm text-slate-400">Belum ada hasil</span>
@@ -95,31 +126,39 @@ export default function SessionResultScreen({ sessionId, onBack, onViewStudent }
           <>
             <button onClick={onBack} className="hover:text-slate-600">Hasil Sesi</button>
             <span className="mx-1.5">&gt;</span>
-            <span>{session.kode}</span>
+            <span>{sesi.kode}</span>
           </>
         }
         title="Hasil Sesi Skrining"
         subtitle="Laporan detail performa & indikasi awal siswa hasil skrining."
-        action={<ExportButton onClick={() => downloadCsv(session, rows)} />}
+        action={<ExportButton onClick={() => exportCsv(sesi)} />}
       />
+
+      {exportError && <ErrorBanner message={exportError} className="mt-6" />}
 
       <div className="mt-10">
         <InfoStrip
           uppercase
           items={[
-            { label: "Nama Sesi", value: session.nama },
-            { label: "Kode Sesi", value: <span className="text-brand-500">{session.kode}</span> },
-            { label: "Tanggal Sesi", value: formatTanggalPanjang(session.tanggal) },
-            { label: "Total Peserta", value: `${session.students.length} Siswa` },
+            { label: "Nama Sesi", value: sesi.nama },
+            { label: "Kode Sesi", value: <span className="text-brand-500">{sesi.kode}</span> },
+            { label: "Tanggal Sesi", value: formatTanggalPanjang(sesi.waktu_mulai) },
+            { label: "Total Peserta", value: `${sesi.jumlah_peserta} Siswa` },
           ]}
         />
       </div>
 
       <div className="mt-10 grid gap-6 sm:grid-cols-2">
-        <LevelCard title="Level 1 : Skrining Awal" value={level1} caption="Jumlah murid yang menyelesaikan Level 1" dot="bg-emerald-500" tone="text-emerald-600" />
+        <LevelCard
+          title="Level 1 : Skrining Awal"
+          value={sesi.jumlah_level1_selesai}
+          caption="Jumlah murid yang menyelesaikan Level 1"
+          dot="bg-emerald-500"
+          tone="text-emerald-600"
+        />
         <LevelCard
           title="Level 2 : Penelusuran Lanjutan"
-          value={level2}
+          value={sesi.jumlah_lanjut_level2}
           caption="Murid yang melanjutkan ke Level 2 berdasarkan aturan instrumen"
           dot="bg-orange-600"
           tone="text-orange-700"
@@ -132,7 +171,10 @@ export default function SessionResultScreen({ sessionId, onBack, onViewStudent }
           <div className="flex flex-wrap gap-4">
             <select
               value={tahap}
-              onChange={(e) => setTahap(e.target.value as Tahap | "")}
+              onChange={(e) => {
+                setTahap(e.target.value as Tahap | "");
+                setPage(1);
+              }}
               aria-label="Filter tahap skrining"
               className="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-slate-700 outline-none focus:border-brand-500"
             >
@@ -148,14 +190,23 @@ export default function SessionResultScreen({ sessionId, onBack, onViewStudent }
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Cari nama siswa..."
+                placeholder="Cari nama atau NISN..."
                 className="w-48 bg-transparent outline-none placeholder:text-slate-400"
               />
             </label>
           </div>
         </div>
-        <DataTable rows={pager.slice} columns={columns} rowKey={(r) => r.id} empty="Tidak ada siswa yang cocok." />
-        <Pagination {...pager} unit="siswa" onChange={pager.setPage} />
+        {hasilReq.error ? (
+          <ErrorBanner message={hasilReq.error} onRetry={hasilReq.reload} />
+        ) : (
+          <DataTable
+            rows={rows}
+            columns={columns}
+            rowKey={(r) => String(r.id)}
+            empty={hasilReq.loading ? "Memuat hasil..." : "Tidak ada siswa yang cocok."}
+          />
+        )}
+        <Pagination {...serverPager(hasilReq.data?.pagination, rows.length)} unit="siswa" onChange={setPage} />
       </Card>
     </>
   );
@@ -186,20 +237,25 @@ export function ExportButton({ onClick }: { onClick: () => void }) {
   );
 }
 
-/** Unduh rekap sesi sebagai CSV (bisa dibuka di Excel). */
-function downloadCsv(session: ScreeningSession, rows: Row[]) {
-  const header = ["Nama Siswa", "Kelas", "Status", "Tahap Skrining", ...LEVEL1_DOMAINS.map((d) => `${d.roman}. ${d.nama}`)];
-  const lines = rows.map((r) => {
-    const results = r.tahap ? scoreLevel1(r.answers) : [];
-    return [
-      r.nama,
-      r.kelas,
-      STUDENT_STATUS[r.status].label,
-      r.tahap ? TAHAP_LABEL[r.tahap] : "",
-      ...LEVEL1_DOMAINS.map((_, i) => (results[i] ? `${results[i].tertinggi}${results[i].perluTindakLanjut ? " (Perlu Tindak Lanjut)" : ""}` : "")),
-    ];
-  });
-  downloadRows(`hasil-sesi-${session.kode}.csv`, [header, ...lines]);
+/** Rekap seluruh peserta sesi sebagai CSV; diambil per 100 baris dari server. */
+async function downloadSessionCsv(token: string, sesi: SesiDetail) {
+  const all: HasilRow[] = [];
+  for (let page = 1; ; page++) {
+    const res = await fetchHasilSesi(token, sesi.id, { page, limit: 100 });
+    all.push(...res.items);
+    if (page >= res.pagination.totalPages) break;
+  }
+  const header = ["Nama Siswa", "NISN", "Kelas", "Status", "Tahap Skrining", "Domain Terindikasi", "Tinjauan"];
+  const lines = all.map((r) => [
+    r.siswa.nama,
+    r.siswa.nisn,
+    r.siswa.kelas.nama,
+    r.selesai ? "Selesai" : "Belum Selesai",
+    r.level1_selesai ? TAHAP_LABEL[r.tahap] : "",
+    r.domain_terindikasi.join("; "),
+    TINJAUAN_LABEL[r.tinjauan],
+  ]);
+  downloadRows(`hasil-sesi-${sesi.kode}.csv`, [header, ...lines]);
 }
 
 export function downloadRows(filename: string, rows: (string | number)[][]) {

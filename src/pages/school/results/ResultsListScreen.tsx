@@ -1,37 +1,45 @@
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { SessionStatusBadge } from "../../../components/school/SessionBadges";
 import DataTable, { LinkButton, type Column } from "../../../components/ui/DataTable";
+import ErrorBanner from "../../../components/ui/ErrorBanner";
 import { Card } from "../../../components/ui/Form";
 import { SearchIcon } from "../../../components/ui/Icons";
 import PageHeader from "../../../components/ui/PageHeader";
-import Pagination, { usePagination } from "../../../components/ui/Pagination";
+import Pagination from "../../../components/ui/Pagination";
 import { formatTanggal } from "../../../lib/school";
-import type { ScreeningSession } from "../../../lib/session";
-import { useStore } from "../../../store/context";
+import { fetchSesiList, type SesiDto } from "../../../lib/schoolApi";
+import { serverPager } from "../../../lib/serverPager";
+import { useApi } from "../../../lib/useApi";
 
-export default function ResultsListScreen({ onOpen }: { onOpen: (sessionId: string) => void }) {
-  const { sessions } = useStore();
+const PER_PAGE = 10;
+
+export default function ResultsListScreen({ token, onOpen }: { token: string; onOpen: (sessionId: number) => void }) {
   /** Tanggal dalam format input date (YYYY-MM-DD). */
   const [tanggal, setTanggal] = useState("");
   const [query, setQuery] = useState("");
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
 
-  const rows = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return sessions
-      .filter(
-        (s) =>
-          (!tanggal || toInputDate(s.tanggal) === tanggal) &&
-          (!q || s.nama.toLowerCase().includes(q) || s.kode.toLowerCase().includes(q) || s.instrumen.toLowerCase().includes(q)),
-      )
-      .sort((a, b) => b.tanggal.getTime() - a.tanggal.getTime());
-  }, [sessions, tanggal, query]);
-  const pager = usePagination(rows, 10);
+  // Pencarian ditunda 300 ms agar tidak memanggil API di setiap ketukan.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setSearch(query.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [query]);
 
-  const columns: Column<ScreeningSession>[] = [
+  const { data, loading, error, reload } = useApi(
+    (signal) => fetchSesiList(token, { page, limit: PER_PAGE, search, tanggal }, signal),
+    [token, page, search, tanggal],
+  );
+  const rows = data?.items ?? [];
+
+  const columns: Column<SesiDto>[] = [
     { key: "kode", header: "ID Sesi", cell: (s) => <span className="font-bold text-slate-900">{s.kode}</span> },
     { key: "nama", header: "Nama Sesi Skrining", card: "title", cell: (s) => <span className="text-slate-700 lg:font-normal">{s.nama}</span> },
-    { key: "tanggal", header: "Tanggal", cell: (s) => <span className="whitespace-nowrap text-slate-600">{formatTanggal(s.tanggal)}</span> },
-    { key: "peserta", header: "Peserta", cell: (s) => <span className="whitespace-nowrap text-slate-600">{s.students.length} Siswa</span> },
+    { key: "tanggal", header: "Tanggal", cell: (s) => <span className="whitespace-nowrap text-slate-600">{formatTanggal(new Date(s.waktu_mulai))}</span> },
+    { key: "peserta", header: "Peserta", cell: (s) => <span className="whitespace-nowrap text-slate-600">{s.jumlah_peserta} Siswa</span> },
     { key: "status", header: "Status", card: "badge", cell: (s) => <SessionStatusBadge status={s.status} /> },
     {
       key: "aksi",
@@ -52,7 +60,10 @@ export default function ResultsListScreen({ onOpen }: { onOpen: (sessionId: stri
           <input
             type="date"
             value={tanggal}
-            onChange={(e) => setTanggal(e.target.value)}
+            onChange={(e) => {
+              setTanggal(e.target.value);
+              setPage(1);
+            }}
             aria-label="Pilih tanggal"
             className="bg-transparent text-slate-700 outline-none"
           />
@@ -67,21 +78,25 @@ export default function ResultsListScreen({ onOpen }: { onOpen: (sessionId: stri
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Cari kode sesi atau tes..."
+            placeholder="Cari kode atau nama sesi..."
             className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-slate-400"
           />
         </label>
       </Card>
 
       <Card className="mt-10 p-3 sm:p-7">
-        <DataTable rows={pager.slice} columns={columns} rowKey={(s) => s.id} empty="Tidak ada sesi yang cocok." />
-        <Pagination {...pager} unit="data" onChange={pager.setPage} />
+        {error ? (
+          <ErrorBanner message={error} onRetry={reload} />
+        ) : (
+          <DataTable
+            rows={rows}
+            columns={columns}
+            rowKey={(s) => String(s.id)}
+            empty={loading ? "Memuat sesi..." : "Tidak ada sesi yang cocok."}
+          />
+        )}
+        <Pagination {...serverPager(data?.pagination, rows.length)} unit="data" onChange={setPage} />
       </Card>
     </>
   );
-}
-
-function toInputDate(d: Date) {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }

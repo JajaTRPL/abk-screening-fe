@@ -1,73 +1,137 @@
-import { useState } from "react";
-import { StudentStatusBadge } from "../../../components/school/SessionBadges";
+import { useEffect, useState } from "react";
+import { ParticipantStatusBadge } from "../../../components/school/SessionBadges";
 import DataTable, { type Column } from "../../../components/ui/DataTable";
+import ErrorBanner from "../../../components/ui/ErrorBanner";
 import { Card } from "../../../components/ui/Form";
 import { ArrowLeftIcon, CheckCircleIcon, CopyIcon, UsersIcon } from "../../../components/ui/Icons";
 import { ConfirmDialog } from "../../../components/ui/Modal";
-import { formatTanggal } from "../../../lib/school";
-import { sessionProgress, type ScreeningSession, type SessionStudent } from "../../../lib/session";
-import { useStore } from "../../../store/context";
+import { errorMessage } from "../../../lib/api";
+import { formatWaktu } from "../../../lib/school";
+import {
+  fetchHasilSesi,
+  fetchSesi,
+  startSesiNow,
+  tutupSesi,
+  type HasilRow,
+  type SesiDetail,
+} from "../../../lib/schoolApi";
+import { useApi } from "../../../lib/useApi";
 
 interface Props {
-  sessionId: string;
+  token: string;
+  sessionId: number;
   onBack: () => void;
   onViewResults: () => void;
 }
 
-export default function SessionMonitorScreen({ sessionId, onBack, onViewResults }: Props) {
-  const { sessions, startSession, endSession } = useStore();
-  const [confirmEnd, setConfirmEnd] = useState(false);
-  const session = sessions.find((s) => s.id === sessionId);
-  if (!session) return <p className="text-sm text-slate-500">Sesi tidak ditemukan.</p>;
+const POLL_MS = 5000;
 
-  const waiting = session.status === "menunggu";
+export default function SessionMonitorScreen({ token, sessionId, onBack, onViewResults }: Props) {
+  const [confirmEnd, setConfirmEnd] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const { data, error, reload } = useApi(
+    async (signal) => {
+      const [sesi, peserta] = await Promise.all([
+        fetchSesi(token, sessionId, signal),
+        fetchHasilSesi(token, sessionId, { limit: 100 }, signal),
+      ]);
+      return { sesi, peserta: peserta.items, totalPeserta: peserta.pagination.total };
+    },
+    [token, sessionId],
+  );
+
+  const status = data?.sesi.status;
+
+  // Selama sesi belum selesai, daftar peserta diperbarui berkala.
+  useEffect(() => {
+    if (!status || status === "selesai") return;
+    const t = setInterval(reload, POLL_MS);
+    return () => clearInterval(t);
+  }, [status, reload]);
+
+  async function run(action: () => Promise<unknown>) {
+    setBusy(true);
+    setActionError(null);
+    try {
+      await action();
+      reload();
+    } catch (err) {
+      setActionError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const back = (
+    <button onClick={onBack} className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-800">
+      <ArrowLeftIcon className="h-3.5 w-3.5" />
+      Sesi Skrining
+    </button>
+  );
+
+  if (!data) {
+    return (
+      <>
+        {back}
+        {error ? (
+          <ErrorBanner message={error} onRetry={reload} className="mt-4" />
+        ) : (
+          <p className="mt-4 text-sm text-slate-500">Memuat sesi...</p>
+        )}
+      </>
+    );
+  }
+
+  const { sesi, peserta, totalPeserta } = data;
+  const waiting = sesi.status === "menunggu";
 
   return (
     <>
-      <button onClick={onBack} className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-800">
-        <ArrowLeftIcon className="h-3.5 w-3.5" />
-        Sesi Skrining
-      </button>
+      {back}
 
       {waiting && (
         <div className="mt-3">
           <h1 className="text-3xl font-bold text-slate-900 sm:text-4xl">Sesi Skrining Berhasil Dibuat</h1>
           <p className="mt-2 text-slate-500">
-            Bagikan kode sesi kepada orang tua/wali, lalu mulai skrining setelah semua bergabung.
+            Sesi dibuka otomatis pada {formatWaktu(sesi.waktu_mulai)}. Bagikan kode sesi kepada orang tua/wali, atau
+            buka sesi sekarang.
           </p>
         </div>
       )}
 
-      <div className={`mt-5 grid gap-4 ${waiting ? "lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]" : ""}`}>
-        {waiting && <CodeCard session={session} />}
+      {error && <ErrorBanner message={error} onRetry={reload} className="mt-4" />}
+      {actionError && <ErrorBanner message={actionError} className="mt-4" />}
+
+      <div className="mt-5 grid gap-4 lg:grid-cols-[minmax(0,20rem)_minmax(0,1fr)]">
+        <CodeCard sesi={sesi} />
 
         <div className="min-w-0 space-y-4">
-          <SessionHeader session={session} />
-          <StudentsCard session={session} />
-
-          {!waiting && <ProgressCard session={session} />}
+          <SessionHeader sesi={sesi} />
+          <ParticipantsCard sesi={sesi} rows={peserta} total={totalPeserta} />
+          {!waiting && <ProgressCard sesi={sesi} />}
 
           {waiting ? (
             <button
-              onClick={() => startSession(session.id)}
-              disabled={session.students.length === 0}
-              className="w-full rounded-lg bg-brand-500 py-3 text-sm font-semibold text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
+              onClick={() => run(() => startSesiNow(token, sesi.id))}
+              disabled={busy}
+              className="w-full rounded-lg bg-brand-500 py-3 text-sm font-semibold text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {session.students.length === 0 ? "Menunggu orang tua/wali bergabung..." : "Mulai Skrining Sekarang"}
+              Buka Sesi Sekarang
             </button>
           ) : (
             <div className="grid gap-3 sm:grid-cols-2">
               <button
                 onClick={() => setConfirmEnd(true)}
-                disabled={session.status === "selesai"}
+                disabled={sesi.status !== "aktif" || busy}
                 className="rounded-lg bg-brand-500 py-3 text-sm font-semibold text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
               >
-                Akhiri Sesi
+                {sesi.status === "selesai" ? "Sesi Sudah Ditutup" : "Akhiri Sesi"}
               </button>
               <button
                 onClick={onViewResults}
-                disabled={session.status !== "selesai"}
-                className="rounded-lg bg-brand-500 py-3 text-sm font-semibold text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
+                className="rounded-lg border border-brand-300 py-3 text-sm font-semibold text-brand-600 transition hover:bg-brand-50"
               >
                 Lihat Hasil
               </button>
@@ -79,12 +143,16 @@ export default function SessionMonitorScreen({ sessionId, onBack, onViewResults 
       {confirmEnd && (
         <ConfirmDialog
           title="Akhiri sesi skrining?"
-          message="Orang tua/wali yang belum selesai tidak dapat melanjutkan pengisian dan siswa akan ditandai Tidak Selesai. Tindakan ini tidak dapat dibatalkan."
+          message={`Orang tua/wali baru tidak dapat bergabung lagi. ${
+            sesi.jumlah_belum_selesai > 0
+              ? `${sesi.jumlah_belum_selesai} peserta yang sedang mengisi tetap dapat menyelesaikan pengisiannya. `
+              : ""
+          }Sesi yang sudah ditutup tidak dapat dibuka kembali.`}
           confirmLabel="Ya, Akhiri Sesi"
           onCancel={() => setConfirmEnd(false)}
           onConfirm={() => {
-            endSession(session.id);
             setConfirmEnd(false);
+            void run(() => tutupSesi(token, sesi.id));
           }}
         />
       )}
@@ -92,12 +160,12 @@ export default function SessionMonitorScreen({ sessionId, onBack, onViewResults 
   );
 }
 
-function CodeCard({ session }: { session: ScreeningSession }) {
+function CodeCard({ sesi }: { sesi: SesiDetail }) {
   const [copied, setCopied] = useState(false);
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(session.kode);
+      await navigator.clipboard.writeText(sesi.kode);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -110,22 +178,22 @@ function CodeCard({ session }: { session: ScreeningSession }) {
       <span className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
         <CheckCircleIcon className="h-6 w-6" />
       </span>
-      <h2 className="mt-4 font-bold text-slate-900">Sesi Skrining Berhasil Dibuat!</h2>
+      <h2 className="mt-4 font-bold text-slate-900">Kode Sesi</h2>
       <p className="mt-1 text-xs text-slate-500">
-        Bagikan kode berikut kepada orang tua/wali agar dapat bergabung ke ruang tunggu.
+        Bagikan kode berikut kepada orang tua/wali. Kode hanya bisa dipakai selama sesi aktif.
       </p>
       <div className="mt-5 w-full rounded-xl bg-brand-50 px-4 py-5">
         <p className="text-[11px] font-semibold tracking-wider text-brand-600/70 uppercase">Kode Sesi</p>
-        <p className="mt-1 font-mono text-4xl font-bold tracking-widest text-brand-600">{session.kode}</p>
+        <p className="mt-1 font-mono text-4xl font-bold tracking-widest text-brand-600">{sesi.kode}</p>
       </div>
       <dl className="mt-5 w-full space-y-2 text-sm">
         <div className="flex justify-between gap-3">
-          <dt className="shrink-0 text-slate-500">Instrumen</dt>
-          <dd className="text-right font-semibold text-slate-900">DSM-5-TR Level 1</dd>
+          <dt className="shrink-0 text-slate-500">Mulai</dt>
+          <dd className="text-right font-semibold text-slate-900">{formatWaktu(sesi.waktu_mulai)}</dd>
         </div>
         <div className="flex justify-between gap-3">
-          <dt className="text-slate-500">Tanggal Pelaksanaan</dt>
-          <dd className="font-semibold text-slate-900">{formatTanggal(session.tanggal)}</dd>
+          <dt className="shrink-0 text-slate-500">Selesai</dt>
+          <dd className="text-right font-semibold text-slate-900">{formatWaktu(sesi.waktu_selesai)}</dd>
         </div>
       </dl>
       <button
@@ -139,12 +207,12 @@ function CodeCard({ session }: { session: ScreeningSession }) {
   );
 }
 
-function SessionHeader({ session }: { session: ScreeningSession }) {
+function SessionHeader({ sesi }: { sesi: SesiDetail }) {
   const meta = {
-    menunggu: { label: "Sesi Skrining Berjalan", chip: "Menunggu", chipClass: "bg-orange-50 text-orange-700", count: "Siswa Bergabung" },
-    berjalan: { label: "Sesi Skrining Aktif", chip: "Sedang berjalan", chipClass: "bg-emerald-50 text-emerald-700", count: "Siswa Mengerjakan" },
-    selesai: { label: "Sesi Selesai", chip: "Selesai", chipClass: "bg-emerald-50 text-emerald-700", count: "Siswa Mengikuti" },
-  }[session.status];
+    menunggu: { label: "Sesi Terjadwal", chip: "Menunggu", chipClass: "bg-orange-50 text-orange-700", count: "Peserta" },
+    aktif: { label: "Sesi Skrining Aktif", chip: "Sedang berjalan", chipClass: "bg-emerald-50 text-emerald-700", count: "Peserta Bergabung" },
+    selesai: { label: "Sesi Selesai", chip: "Selesai", chipClass: "bg-emerald-50 text-emerald-700", count: "Peserta Mengikuti" },
+  }[sesi.status];
 
   return (
     <Card className="flex flex-wrap items-start justify-between gap-4 p-5">
@@ -153,54 +221,73 @@ function SessionHeader({ session }: { session: ScreeningSession }) {
           <span className="font-medium text-brand-600">{meta.label}</span>
           <span className={`rounded-full px-2 py-0.5 font-medium ${meta.chipClass}`}>● {meta.chip}</span>
         </div>
-        <h2 className="mt-2 text-lg font-bold text-slate-900 sm:text-xl">{session.nama}</h2>
+        <h2 className="mt-2 text-lg font-bold text-slate-900 sm:text-xl">{sesi.nama}</h2>
         <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-500">
           <UsersIcon className="h-3.5 w-3.5" />
-          {session.students.length} {meta.count}
+          {sesi.jumlah_peserta} {meta.count}
         </p>
       </div>
       <div className="text-right">
-        <p className="text-[11px] text-slate-400">Kode sesi aktif</p>
+        <p className="text-[11px] text-slate-400">Kode sesi</p>
         <p className="mt-1 rounded-lg bg-brand-50 px-3 py-1.5 font-mono text-lg font-bold tracking-wider text-brand-600">
-          {session.kode}
+          {sesi.kode}
         </p>
       </div>
     </Card>
   );
 }
 
-function StudentsCard({ session }: { session: ScreeningSession }) {
-  const columns: Column<SessionStudent & { no: number }>[] = [
-    { key: "no", header: "No", card: "hidden", cell: (s) => <span className="text-slate-500">{s.no}</span> },
-    { key: "nama", header: "Nama Siswa", card: "title", cell: (s) => <span className="font-semibold text-slate-900">{s.nama}</span> },
-    { key: "kelas", header: "Kelas", cell: (s) => <span className="text-slate-600">{s.kelas}</span> },
-    { key: "status", header: "Status", card: "badge", cell: (s) => <StudentStatusBadge status={s.status} /> },
+function ParticipantsCard({ sesi, rows, total }: { sesi: SesiDetail; rows: HasilRow[]; total: number }) {
+  const sesiSelesai = sesi.status === "selesai";
+  const columns: Column<HasilRow & { no: number }>[] = [
+    { key: "no", header: "No", card: "hidden", cell: (r) => <span className="text-slate-500">{r.no}</span> },
+    { key: "nama", header: "Nama Siswa", card: "title", cell: (r) => <span className="font-semibold text-slate-900">{r.siswa.nama}</span> },
+    { key: "kelas", header: "Kelas", cell: (r) => <span className="text-slate-600">{r.siswa.kelas.nama}</span> },
+    {
+      key: "tahap",
+      header: "Tahap",
+      cell: (r) => (
+        <span className="text-slate-600">
+          {!r.level1_selesai ? "Skrining awal" : r.tahap === "level2" ? "Bagian lanjutan" : "Skrining awal"}
+        </span>
+      ),
+    },
+    { key: "status", header: "Status", card: "badge", cell: (r) => <ParticipantStatusBadge selesai={r.selesai} sesiSelesai={sesiSelesai} /> },
   ];
-  const live = session.status !== "selesai";
 
   return (
     <Card className="p-2 sm:p-4">
       <div className="flex flex-wrap items-center justify-between gap-2 px-2 pt-2 pb-3">
-        <h3 className="text-sm font-semibold text-slate-900">Daftar Siswa di Ruang Tunggu</h3>
-        {live && (
+        <h3 className="text-sm font-semibold text-slate-900">Daftar Peserta</h3>
+        {sesi.status === "aktif" && (
           <span className="flex items-center gap-1.5 text-xs text-emerald-600">
             <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
-            {session.status === "menunggu" ? "Menunggu orang tua/wali lain..." : "Memperbarui otomatis..."}
+            Memperbarui otomatis...
           </span>
         )}
       </div>
       <DataTable
-        rows={session.students.map((s, i) => ({ ...s, no: i + 1 }))}
+        rows={rows.map((r, i) => ({ ...r, no: i + 1 }))}
         columns={columns}
-        rowKey={(s) => s.id}
-        empty="Belum ada siswa yang bergabung. Bagikan kode sesi kepada orang tua/wali."
+        rowKey={(r) => String(r.id)}
+        empty={
+          sesi.status === "menunggu"
+            ? "Sesi belum dibuka. Orang tua/wali bisa bergabung setelah sesi aktif."
+            : "Belum ada orang tua/wali yang bergabung."
+        }
       />
+      {total > rows.length && (
+        <p className="px-2 pt-3 text-xs text-slate-400">
+          Menampilkan {rows.length} dari {total} peserta. Daftar lengkap ada di halaman hasil.
+        </p>
+      )}
     </Card>
   );
 }
 
-function ProgressCard({ session }: { session: ScreeningSession }) {
-  const { done, total } = sessionProgress(session);
+function ProgressCard({ sesi }: { sesi: SesiDetail }) {
+  const done = sesi.jumlah_selesai;
+  const total = sesi.jumlah_peserta;
   const pct = total ? Math.round((done / total) * 100) : 0;
   return (
     <Card className="p-4">

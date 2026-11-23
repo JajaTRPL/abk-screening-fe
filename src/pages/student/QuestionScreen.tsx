@@ -1,20 +1,25 @@
-import type { ParentQuestion } from "../../data/parentScreening";
 import { primaryButtonClass, secondaryButtonClass } from "../../components/layout/SessionShell";
+import type { Pertanyaan } from "../../lib/publicApi";
 
 interface Props {
-  /** Judul bagian, mis. "Skrining Awal" atau nama instrumen. */
+  /** Judul bagian, mis. "Skrining Awal" atau "Bagian lanjutan 1". */
   title: string;
-  questions: ParentQuestion[];
-  answers: Record<string, number>;
+  /** Petunjuk umum instrumen; dipakai bila butir tidak punya kalimat pengantar sendiri. */
+  petunjuk: string;
+  questions: Pertanyaan[];
+  /** pertanyaan_id → opsi_jawaban_id */
+  answers: Record<number, number>;
   index: number;
-  onAnswer: (questionId: string, choice: number) => void;
+  /** Pesan bila autosave jawaban terakhir gagal. */
+  saveError?: string | null;
+  onAnswer: (questionId: number, optionId: number) => void;
   onNavigate: (index: number) => void;
   /** Dipanggil saat menekan tombol lanjut di soal terakhir. */
   onFinish: () => void;
 }
 
 /** Soal skala untuk orang tua/wali, bebas maju-mundur dengan navigator soal. */
-export default function QuestionScreen({ title, questions, answers, index, onAnswer, onNavigate, onFinish }: Props) {
+export default function QuestionScreen({ title, petunjuk, questions, answers, index, saveError, onAnswer, onNavigate, onFinish }: Props) {
   const question = questions[index];
   const total = questions.length;
   const answered = questions.filter((q) => answers[q.id] !== undefined).length;
@@ -36,23 +41,23 @@ export default function QuestionScreen({ title, questions, answers, index, onAns
           />
         </div>
 
-        <p className="mt-12 text-center text-slate-700">{question.petunjuk}</p>
+        <p className="mt-12 text-center text-slate-700">{question.kalimat_pengantar ?? petunjuk}</p>
         <h2 className="mt-4 text-center text-2xl font-bold leading-snug text-slate-900 sm:text-3xl">{question.teks}</h2>
 
         <div
           role="radiogroup"
           aria-label={question.teks}
-          className={`mt-10 grid gap-4 sm:gap-5 ${question.opsi.length > 3 ? "sm:grid-cols-3 lg:grid-cols-5" : "sm:grid-cols-3"}`}
+          className={`mt-10 grid gap-4 sm:gap-5 ${question.opsi_jawaban.length > 3 ? "sm:grid-cols-3 lg:grid-cols-5" : "sm:grid-cols-3"}`}
         >
-          {question.opsi.map((opt, i) => {
-            const selected = answers[question.id] === i;
+          {question.opsi_jawaban.map((opt) => {
+            const selected = answers[question.id] === opt.id;
             return (
               <button
-                key={opt.label}
+                key={opt.id}
                 type="button"
                 role="radio"
                 aria-checked={selected}
-                onClick={() => onAnswer(question.id, i)}
+                onClick={() => onAnswer(question.id, opt.id)}
                 className={`flex min-h-36 flex-col items-center rounded-xl border px-4 py-6 text-center transition ${
                   selected
                     ? "border-2 border-brand-500 bg-brand-50"
@@ -67,17 +72,23 @@ export default function QuestionScreen({ title, questions, answers, index, onAns
                   {selected && <span className="h-3 w-3 rounded-full bg-brand-500" />}
                 </span>
                 <span className={`mt-4 text-lg font-semibold leading-tight ${selected ? "text-brand-600" : "text-slate-900"}`}>
-                  {opt.label}
+                  {opt.teks}
                 </span>
-                {opt.deskripsi && (
+                {opt.penjelasan && (
                   <span className={`mt-3 text-xs leading-snug ${selected ? "text-brand-600" : "text-slate-500"}`}>
-                    {opt.deskripsi}
+                    {opt.penjelasan}
                   </span>
                 )}
               </button>
             );
           })}
         </div>
+
+        {saveError && (
+          <p role="alert" className="mt-8 rounded-lg bg-red-50 px-4 py-3 text-center text-sm text-red-700">
+            Jawaban belum tersimpan: {saveError} Silakan pilih ulang jawaban.
+          </p>
+        )}
 
         <div className="mt-14 flex items-center justify-between gap-3">
           <button

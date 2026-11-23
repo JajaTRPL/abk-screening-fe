@@ -8,7 +8,7 @@ export default function StatCard({
   tone,
   icon,
 }: {
-  value: number;
+  value: number | string;
   label: string;
   caption: string;
   tone: string;
@@ -17,7 +17,7 @@ export default function StatCard({
   return (
     <Card className="p-6 sm:p-7">
       <div className="flex items-start justify-between">
-        <span className={`text-5xl font-bold ${tone}`}>{value.toLocaleString("id-ID")}</span>
+        <span className={`text-5xl font-bold ${tone}`}>{typeof value === "number" ? value.toLocaleString("id-ID") : value}</span>
         {icon}
       </div>
       <p className="mt-4 text-lg font-semibold text-slate-800">{label}</p>

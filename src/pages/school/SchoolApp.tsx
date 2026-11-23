@@ -1,6 +1,7 @@
 import { useState } from "react";
 import AppLayout, { type Page } from "../../components/layout/AppLayout";
-import { useStore } from "../../store/context";
+import type { Session } from "../../lib/auth";
+import type { SessionStatus } from "../../lib/schoolApi";
 import DashboardScreen from "./dashboard/DashboardScreen";
 import ResultsListScreen from "./results/ResultsListScreen";
 import SessionResultScreen from "./results/SessionResultScreen";
@@ -20,13 +21,13 @@ function initialsOf(nama: string) {
 type View =
   | { name: "page" }
   | { name: "create" }
-  | { name: "monitor"; sessionId: string }
-  | { name: "class"; kelas: string }
-  | { name: "session-result"; sessionId: string }
-  | { name: "student-result"; sessionId: string; studentId: string };
+  | { name: "monitor"; sessionId: number }
+  | { name: "class"; kelasId: number; kelasNama: string }
+  | { name: "session-result"; sessionId: number }
+  | { name: "student-result"; sessionId: number; hasilId: number };
 
-export default function SchoolApp({ onLogout }: { onLogout: () => void }) {
-  const { school, sessions } = useStore();
+export default function SchoolApp({ session, onLogout }: { session: Session; onLogout: () => void }) {
+  const { token, user } = session;
   const [page, setPage] = useState<Page>("dashboard");
   const [view, setView] = useState<View>({ name: "page" });
 
@@ -36,10 +37,9 @@ export default function SchoolApp({ onLogout }: { onLogout: () => void }) {
     window.scrollTo({ top: 0 });
   }
 
-  /** Sesi yang sudah selesai dibuka di hasil; yang masih berjalan dibuka di pemantauan. */
-  function openSession(id: string) {
-    const s = sessions.find((x) => x.id === id);
-    if (s?.status === "selesai") show("results", { name: "session-result", sessionId: id });
+  /** Sesi yang sudah selesai dibuka di hasil; yang lain dibuka di pemantauan. */
+  function openSession(id: number, status: SessionStatus) {
+    if (status === "selesai") show("results", { name: "session-result", sessionId: id });
     else show("sessions", { name: "monitor", sessionId: id });
   }
 
@@ -50,6 +50,7 @@ export default function SchoolApp({ onLogout }: { onLogout: () => void }) {
       case "create":
         return (
           <CreateSessionScreen
+            token={token}
             onCancel={() => show("sessions")}
             onCreated={(id) => show("sessions", { name: "monitor", sessionId: id })}
           />
@@ -57,28 +58,35 @@ export default function SchoolApp({ onLogout }: { onLogout: () => void }) {
       case "monitor":
         return (
           <SessionMonitorScreen
+            token={token}
             sessionId={view.sessionId}
             onBack={() => show("sessions")}
             onViewResults={() => show("results", { name: "session-result", sessionId: view.sessionId })}
           />
         );
       case "class":
-        return <ClassStudentsScreen kelas={view.kelas} onBack={() => show("students")} />;
+        return (
+          <ClassStudentsScreen
+            token={token}
+            kelasId={view.kelasId}
+            kelasNama={view.kelasNama}
+            onBack={() => show("students")}
+          />
+        );
       case "session-result":
         return (
           <SessionResultScreen
+            token={token}
             sessionId={view.sessionId}
             onBack={() => show("results")}
-            onViewStudent={(studentId) =>
-              show("results", { name: "student-result", sessionId: view.sessionId, studentId })
-            }
+            onViewStudent={(hasilId) => show("results", { name: "student-result", sessionId: view.sessionId, hasilId })}
           />
         );
       case "student-result":
         return (
           <StudentResultScreen
-            sessionId={view.sessionId}
-            studentId={view.studentId}
+            token={token}
+            hasilId={view.hasilId}
             onBackToList={() => show("results")}
             onBack={() => show("results", { name: "session-result", sessionId: view.sessionId })}
           />
@@ -87,17 +95,18 @@ export default function SchoolApp({ onLogout }: { onLogout: () => void }) {
 
     switch (page) {
       case "dashboard":
-        return <DashboardScreen onCreate={startCreate} onOpen={openSession} />;
+        return <DashboardScreen token={token} onCreate={startCreate} onOpen={openSession} />;
       case "sessions":
-        return <SessionsScreen onCreate={startCreate} onOpen={openSession} />;
+        return <SessionsScreen token={token} onCreate={startCreate} onOpen={openSession} />;
       case "students":
-        return <StudentsScreen onOpenClass={(kelas) => show("students", { name: "class", kelas })} />;
-      case "results":
         return (
-          <ResultsListScreen
-            onOpen={(id) => show("results", { name: "session-result", sessionId: id })}
+          <StudentsScreen
+            token={token}
+            onOpenClass={(k) => show("students", { name: "class", kelasId: k.id, kelasNama: k.nama })}
           />
         );
+      case "results":
+        return <ResultsListScreen token={token} onOpen={(id) => show("results", { name: "session-result", sessionId: id })} />;
     }
   }
 
@@ -105,7 +114,7 @@ export default function SchoolApp({ onLogout }: { onLogout: () => void }) {
     <AppLayout
       page={page}
       onNavigate={(p) => show(p)}
-      user={{ initials: initialsOf(school.nama), name: school.nama, caption: "Akun Sekolah" }}
+      user={{ initials: initialsOf(user.nama), name: user.nama, caption: "Akun Sekolah" }}
       onLogout={onLogout}
     >
       {content()}

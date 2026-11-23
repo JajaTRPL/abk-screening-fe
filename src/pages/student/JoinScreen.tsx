@@ -1,28 +1,34 @@
 import { useState } from "react";
 import { SessionCard, primaryButtonClass, sessionInputClass } from "../../components/layout/SessionShell";
 import PlayIllustration from "../../components/ui/PlayIllustration";
-import { useStore } from "../../store/context";
+import { errorMessage } from "../../lib/api";
+import { validasiSesi, type SesiPublik } from "../../lib/publicApi";
 
 interface Props {
   onBack: () => void;
-  onFound: (sessionId: string) => void;
+  onFound: (sesi: SesiPublik) => void;
 }
 
 /** Orang tua/wali memasukkan kode sesi yang diberikan pihak sekolah. */
 export default function JoinScreen({ onBack, onFound }: Props) {
-  const { findSession } = useStore();
   const [kode, setKode] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
 
-  function submit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (kode.trim().length !== 6) {
       setError("Kode sesi terdiri dari 6 karakter.");
       return;
     }
-    const res = findSession(kode);
-    if (!res.ok) setError(res.error);
-    else onFound(res.sessionId);
+    setChecking(true);
+    try {
+      onFound(await validasiSesi(kode));
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setChecking(false);
+    }
   }
 
   return (
@@ -53,8 +59,8 @@ export default function JoinScreen({ onBack, onFound }: Props) {
         />
         {error && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-left text-sm text-red-700">{error}</p>}
 
-        <button type="submit" className={`${primaryButtonClass} mt-5 w-full py-4 text-lg`}>
-          Gabung Sesi
+        <button type="submit" disabled={checking} className={`${primaryButtonClass} mt-5 w-full py-4 text-lg`}>
+          {checking ? "Memeriksa kode..." : "Gabung Sesi"}
         </button>
       </SessionCard>
 

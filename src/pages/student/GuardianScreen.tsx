@@ -6,7 +6,14 @@ import {
   SessionField,
   sessionInputClass,
 } from "../../components/layout/SessionShell";
-import { HUBUNGAN, type Guardian, type Hubungan } from "../../lib/session";
+import { HUBUNGAN, type Hubungan } from "../../lib/publicApi";
+
+/** Orang tua/wali yang mengisi skrining atas nama anak. */
+export interface Guardian {
+  nama: string;
+  hp: string;
+  hubungan: Hubungan;
+}
 
 interface Props {
   initial: Guardian | null;
@@ -17,7 +24,7 @@ interface Props {
 export default function GuardianScreen({ initial, onBack, onSubmit }: Props) {
   const [nama, setNama] = useState(initial?.nama ?? "");
   const [hp, setHp] = useState(initial?.hp ?? "");
-  const [hubungan, setHubungan] = useState<Hubungan>(initial?.hubungan ?? "orang-tua");
+  const [hubungan, setHubungan] = useState<Hubungan>(initial?.hubungan ?? "orang_tua");
   const [touched, setTouched] = useState(false);
 
   const errors = {

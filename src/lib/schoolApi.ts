@@ -1,0 +1,266 @@
+/**
+ * Endpoint akun Sekolah di capstone-backend (/api/sekolah/*).
+ * Semua data milik sekolah pada token; id sekolah tidak pernah dikirim dari sini.
+ */
+import { api, type Pagination } from "./api";
+
+// ---------------------------------------------------------------- Tipe data
+
+/** Dihitung backend dari jendela waktu sesi. */
+export type SessionStatus = "menunggu" | "aktif" | "selesai";
+export type JenisKelamin = "L" | "P";
+export type TinjauanStatus = "belum_ditinjau" | "sudah_ditinjau" | "dirujuk";
+export type Tahap = "level1" | "level2";
+
+export interface Paged<T> {
+  items: T[];
+  pagination: Pagination;
+}
+
+export interface SesiDto {
+  id: number;
+  nama: string;
+  kode: string;
+  waktu_mulai: string;
+  waktu_selesai: string;
+  status: SessionStatus;
+  jumlah_peserta: number;
+  jumlah_selesai: number;
+}
+
+export interface SesiDetail extends SesiDto {
+  jumlah_belum_selesai: number;
+  jumlah_level1_selesai: number;
+  jumlah_lanjut_level2: number;
+}
+
+export interface DashboardDto {
+  total_sesi: number;
+  sesi_aktif: number;
+  total_siswa: number;
+  siswa_diskrining: number;
+  sesi_terbaru: SesiDto[];
+}
+
+export interface KelasDto {
+  id: number;
+  nama: string;
+  tingkat: number;
+  tahun_ajaran: string;
+  jumlah_siswa: number;
+}
+
+export interface SiswaDto {
+  id: number;
+  nisn: string;
+  nama: string;
+  /** YYYY-MM-DD */
+  tanggal_lahir: string;
+  jenis_kelamin: JenisKelamin;
+  kelas: { id: number; nama: string; tahun_ajaran: string };
+}
+
+export interface SiswaInput {
+  nisn: string;
+  nama: string;
+  tanggal_lahir: string;
+  jenis_kelamin: JenisKelamin;
+  kelas_id: number;
+}
+
+export interface HasilRow {
+  id: number;
+  siswa: { id: number; nama: string; nisn: string; kelas: { id: number; nama: string } };
+  nama_responden: string;
+  hubungan_responden: string;
+  status: "selesai" | "sedang_berjalan";
+  selesai: boolean;
+  level1_selesai: boolean;
+  tahap: Tahap;
+  waktu_mulai: string;
+  waktu_selesai: string | null;
+  jumlah_domain_terindikasi: number;
+  domain_terindikasi: string[];
+  tinjauan: TinjauanStatus;
+}
+
+export interface Tinjauan {
+  status: TinjauanStatus;
+  catatan: string | null;
+  updated_at: string | null;
+}
+
+export interface HasilDetail {
+  id: number;
+  siswa: { id: number; nama: string; nisn: string; jenis_kelamin: JenisKelamin; kelas: { id: number; nama: string } };
+  sesi: { id: number; kode: string; nama: string; waktu_mulai: string; waktu_selesai: string };
+  responden: { nama: string; nomor_hp: string; hubungan: string };
+  waktu_mulai: string;
+  waktu_selesai: string | null;
+  selesai: boolean;
+  tahap: Tahap;
+  kesimpulan: string | null;
+  hasil_kategori: {
+    kategori_asesmen_id: number;
+    nama: string;
+    urutan: number;
+    skor_tertinggi: number;
+    ambang_batas: number;
+    terindikasi: boolean;
+    deskripsi: string | null;
+    rekomendasi: string | null;
+  }[];
+  hasil_tes: {
+    tes_skrining_id: number;
+    nama: string;
+    level: number;
+    total_skor: number | null;
+    skor_maksimal: number;
+    kategori_hasil: string | null;
+    deskripsi_hasil: string | null;
+    rekomendasi_hasil: string | null;
+    selesai: boolean;
+  }[];
+  tinjauan: Tinjauan;
+}
+
+// ---------------------------------------------------------------- Dashboard
+
+export async function fetchDashboard(token: string, signal?: AbortSignal) {
+  return (await api<DashboardDto>(token, "/sekolah/dashboard", { signal })).data;
+}
+
+// ---------------------------------------------------------------- Kelas
+
+export async function fetchKelas(token: string, signal?: AbortSignal) {
+  return (await api<KelasDto[]>(token, "/sekolah/kelas", { signal })).data;
+}
+
+export async function createKelas(token: string, input: { nama: string; tingkat: number; tahun_ajaran: string }) {
+  return (await api<KelasDto>(token, "/sekolah/kelas", { method: "POST", body: input })).data;
+}
+
+export async function updateKelas(token: string, id: number, input: { nama?: string; tingkat?: number; tahun_ajaran?: string }) {
+  return (await api<KelasDto>(token, `/sekolah/kelas/${id}`, { method: "PATCH", body: input })).data;
+}
+
+export async function deleteKelas(token: string, id: number) {
+  await api(token, `/sekolah/kelas/${id}`, { method: "DELETE" });
+}
+
+// ---------------------------------------------------------------- Siswa
+
+export async function fetchSiswa(
+  token: string,
+  q: { page?: number; limit?: number; search?: string; kelas_id?: number },
+  signal?: AbortSignal,
+): Promise<Paged<SiswaDto>> {
+  const { data, pagination } = await api<SiswaDto[]>(token, "/sekolah/siswa", { query: q, signal });
+  return { items: data, pagination: pagination! };
+}
+
+export async function createSiswa(token: string, input: SiswaInput) {
+  return (await api<SiswaDto>(token, "/sekolah/siswa", { method: "POST", body: input })).data;
+}
+
+export async function updateSiswa(token: string, id: number, input: Partial<SiswaInput>) {
+  return (await api<SiswaDto>(token, `/sekolah/siswa/${id}`, { method: "PATCH", body: input })).data;
+}
+
+export async function deleteSiswa(token: string, id: number) {
+  await api(token, `/sekolah/siswa/${id}`, { method: "DELETE" });
+}
+
+// ---------------------------------------------------------------- Sesi skrining
+
+export async function fetchSesiList(
+  token: string,
+  q: { page?: number; limit?: number; status?: SessionStatus | ""; search?: string; tanggal?: string },
+  signal?: AbortSignal,
+): Promise<Paged<SesiDto>> {
+  const { data, pagination } = await api<SesiDto[]>(token, "/sekolah/sesi", { query: q, signal });
+  return { items: data, pagination: pagination! };
+}
+
+export async function fetchSesi(token: string, id: number, signal?: AbortSignal) {
+  return (await api<SesiDetail>(token, `/sekolah/sesi/${id}`, { signal })).data;
+}
+
+/** Waktu dikirim sebagai ISO 8601 UTC (berakhiran Z), sesuai syarat zona waktu eksplisit di backend. */
+export async function createSesi(token: string, input: { nama: string; waktu_mulai: Date; waktu_selesai: Date }) {
+  const body = {
+    nama: input.nama,
+    waktu_mulai: input.waktu_mulai.toISOString(),
+    waktu_selesai: input.waktu_selesai.toISOString(),
+  };
+  return (await api<SesiDto>(token, "/sekolah/sesi", { method: "POST", body })).data;
+}
+
+/** Membuka sesi yang masih menunggu sekarang juga (waktu mulai dimajukan ke saat ini). */
+export async function startSesiNow(token: string, id: number) {
+  const body = { waktu_mulai: new Date().toISOString() };
+  return (await api<SesiDto>(token, `/sekolah/sesi/${id}`, { method: "PATCH", body })).data;
+}
+
+/** Menutup sesi aktif sekarang. Sesi yang ditutup tidak bisa dibuka lagi. */
+export async function tutupSesi(token: string, id: number) {
+  return (await api<SesiDto>(token, `/sekolah/sesi/${id}/tutup`, { method: "POST" })).data;
+}
+
+export async function deleteSesi(token: string, id: number) {
+  await api(token, `/sekolah/sesi/${id}`, { method: "DELETE" });
+}
+
+// ---------------------------------------------------------------- Hasil & tinjauan
+
+export async function fetchHasilSesi(
+  token: string,
+  sesiId: number,
+  q: { page?: number; limit?: number; search?: string; tahap?: Tahap | ""; status?: string; tinjauan?: TinjauanStatus | "" },
+  signal?: AbortSignal,
+): Promise<Paged<HasilRow>> {
+  const { data, pagination } = await api<HasilRow[]>(token, `/sekolah/sesi/${sesiId}/hasil`, { query: q, signal });
+  return { items: data, pagination: pagination! };
+}
+
+export async function fetchHasil(token: string, id: number, signal?: AbortSignal) {
+  return (await api<HasilDetail>(token, `/sekolah/hasil/${id}`, { signal })).data;
+}
+
+export async function saveTinjauan(token: string, id: number, input: { status: TinjauanStatus; catatan: string }) {
+  return (await api<Tinjauan>(token, `/sekolah/hasil/${id}/tinjauan`, { method: "PUT", body: input })).data;
+}
+
+// ---------------------------------------------------------------- Label tampilan
+
+export const SESSION_STATUS: Record<SessionStatus, { label: string; tone: "blue" | "orange" | "green" }> = {
+  menunggu: { label: "Menunggu", tone: "orange" },
+  aktif: { label: "Aktif", tone: "blue" },
+  selesai: { label: "Selesai", tone: "green" },
+};
+
+export const JENIS_KELAMIN: Record<JenisKelamin, string> = { L: "Laki-laki", P: "Perempuan" };
+
+export const TINJAUAN_LABEL: Record<TinjauanStatus, string> = {
+  belum_ditinjau: "Belum Ditinjau",
+  sudah_ditinjau: "Sudah Ditinjau",
+  dirujuk: "Dirujuk",
+};
+
+export const TAHAP_LABEL: Record<Tahap, string> = {
+  level1: "Level 1",
+  level2: "Level 1 dan Level 2",
+};
+
+/** Nilai hubungan_responden dari backend. */
+export const HUBUNGAN_LABEL: Record<string, string> = {
+  orang_tua: "Orang Tua",
+  wali: "Wali",
+  lainnya: "Lainnya",
+};
+
+/** Tahun ajaran berjalan; tahun ajaran baru dimulai Juli. */
+export function tahunAjaranSekarang(now = new Date()) {
+  const y = now.getFullYear();
+  return now.getMonth() >= 6 ? `${y}/${y + 1}` : `${y - 1}/${y}`;
+}

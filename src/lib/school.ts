@@ -35,3 +35,28 @@ export function schoolInitials(nama: string) {
     .join("")
     .toUpperCase();
 }
+
+const LONG_DATE = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "long", year: "numeric" });
+const DATE_TIME = new Intl.DateTimeFormat("id-ID", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/** "24 November 2026" dari Date atau string ISO. */
+export function formatTanggalPanjang(d: Date | string) {
+  return LONG_DATE.format(new Date(d));
+}
+
+/** "24 Nov 2026, 07.00" dari Date atau string ISO (zona waktu perangkat). */
+export function formatWaktu(d: Date | string) {
+  return DATE_TIME.format(new Date(d));
+}
+
+/** Nilai untuk <input type="datetime-local"> dalam waktu lokal, mis. "2026-11-24T07:00". */
+export function toDateTimeInput(d: Date) {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}

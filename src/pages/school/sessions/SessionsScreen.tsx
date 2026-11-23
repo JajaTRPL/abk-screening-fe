@@ -1,25 +1,38 @@
 import { SessionStatusBadge } from "../../../components/school/SessionBadges";
+import ErrorBanner from "../../../components/ui/ErrorBanner";
 import { Card } from "../../../components/ui/Form";
 import { GraduationIcon } from "../../../components/ui/Icons";
 import PageHeader from "../../../components/ui/PageHeader";
 import StartButton from "../../../components/ui/StartButton";
-import { formatTanggal } from "../../../lib/school";
-import { useStore } from "../../../store/context";
+import { formatWaktu } from "../../../lib/school";
+import { fetchSesiList, type SessionStatus } from "../../../lib/schoolApi";
+import { useApi } from "../../../lib/useApi";
 
 interface Props {
+  token: string;
   onCreate: () => void;
-  onOpen: (sessionId: string) => void;
+  onOpen: (sessionId: number, status: SessionStatus) => void;
 }
 
 const STEPS = [
-  { title: "Isi detail sesi", body: "Tentukan nama sesi dan tanggal pelaksanaan skrining." },
-  { title: "Bagikan kode sesi", body: "Orang tua/wali memasukkan kode sesi dari perangkat masing-masing untuk bergabung." },
-  { title: "Mulai & pantau sesi", body: "Mulai sesi, lalu tetapkan tindak lanjut Level 2 berdasarkan hasil skrining awal." },
+  { title: "Isi detail sesi", body: "Tentukan nama sesi serta waktu mulai dan selesainya." },
+  { title: "Bagikan kode sesi", body: "Orang tua/wali memasukkan kode sesi dari perangkat masing-masing selama sesi aktif." },
+  { title: "Pantau & tutup sesi", body: "Pantau progres pengisian, lalu tutup sesi atau biarkan berakhir sesuai jadwal." },
 ];
 
-export default function SessionsScreen({ onCreate, onOpen }: Props) {
-  const { sessions } = useStore();
-  const active = sessions.filter((s) => s.status !== "selesai");
+export default function SessionsScreen({ token, onCreate, onOpen }: Props) {
+  // Sesi yang belum selesai: aktif dan menunggu, masing-masing dibatasi 50.
+  const { data, error, reload } = useApi(
+    async (signal) => {
+      const [aktif, menunggu] = await Promise.all([
+        fetchSesiList(token, { status: "aktif", limit: 50 }, signal),
+        fetchSesiList(token, { status: "menunggu", limit: 50 }, signal),
+      ]);
+      return [...aktif.items, ...menunggu.items];
+    },
+    [token],
+  );
+  const active = data ?? [];
 
   return (
     <>
@@ -65,9 +78,11 @@ export default function SessionsScreen({ onCreate, onOpen }: Props) {
         </ol>
       </Card>
 
+      {error && <ErrorBanner message={error} onRetry={reload} className="mt-6" />}
+
       {active.length > 0 && (
         <Card className="mt-6 p-4 sm:p-5">
-          <h2 className="text-sm font-semibold text-slate-900">Sesi Sedang Berjalan</h2>
+          <h2 className="text-sm font-semibold text-slate-900">Sesi Aktif &amp; Terjadwal</h2>
           <ul className="mt-3 divide-y divide-slate-100">
             {active.map((s) => (
               <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
@@ -78,11 +93,11 @@ export default function SessionsScreen({ onCreate, onOpen }: Props) {
                   </div>
                   <p className="mt-1 truncate text-sm font-medium text-slate-900">{s.nama}</p>
                   <p className="text-xs text-slate-400">
-                    {formatTanggal(s.tanggal)} · {s.students.length} siswa
+                    {formatWaktu(s.waktu_mulai)} – {formatWaktu(s.waktu_selesai)} · {s.jumlah_peserta} siswa
                   </p>
                 </div>
                 <button
-                  onClick={() => onOpen(s.id)}
+                  onClick={() => onOpen(s.id, s.status)}
                   className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
                 >
                   Pantau Sesi

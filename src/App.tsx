@@ -6,7 +6,6 @@ import HeroScreen from "./pages/landing/HeroScreen";
 import SchoolApp from "./pages/school/SchoolApp";
 import StudentApp from "./pages/student/StudentApp";
 import SuperAdminApp from "./pages/superadmin/SuperAdminApp";
-import AppStoreProvider from "./store/AppStoreProvider";
 
 type Stage = "hero" | "login" | "school" | "superadmin" | "student";
 
@@ -17,16 +16,8 @@ const DEMO_ACCOUNTS: DemoAccount[] = [
   { label: "Super Admin", email: "superadmin@demo.test", password: DEMO_PASSWORD },
 ];
 
+/** Menentukan bagian aplikasi yang tampil: beranda, login, sekolah, super admin, atau orang tua/wali. */
 export default function App() {
-  return (
-    <AppStoreProvider>
-      <Router />
-    </AppStoreProvider>
-  );
-}
-
-/** Menentukan bagian aplikasi yang tampil: beranda, login, sekolah, super admin, atau siswa. */
-function Router() {
   const [stage, setStage] = useState<Stage>("hero");
   const [session, setSession] = useState<Session | null>(null);
 
@@ -88,7 +79,7 @@ function Router() {
         />
       );
     case "school":
-      return <SchoolApp onLogout={handleLogout} />;
+      return session ? <SchoolApp session={session} onLogout={handleLogout} /> : null;
     case "superadmin":
       return session ? <SuperAdminApp session={session} onLogout={handleLogout} /> : null;
     case "student":

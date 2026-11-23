@@ -2,42 +2,58 @@ import { useState } from "react";
 import { Card } from "../../../components/ui/Form";
 import { ClipboardIcon } from "../../../components/ui/Icons";
 import PageHeader from "../../../components/ui/PageHeader";
-import { INSTRUMENT_NAME } from "../../../lib/dsm";
-import { useStore } from "../../../store/context";
+import { errorMessage } from "../../../lib/api";
+import { toDateTimeInput } from "../../../lib/school";
+import { createSesi } from "../../../lib/schoolApi";
 
 interface Props {
+  token: string;
   onCancel: () => void;
-  onCreated: (sessionId: string) => void;
+  onCreated: (sessionId: number) => void;
 }
 
-/** Tanggal hari ini dalam format input date (YYYY-MM-DD, waktu lokal). */
-function todayInput() {
-  const d = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
+const DEFAULT_DURASI_MS = 2 * 60 * 60 * 1000;
 
 const inputClass =
   "w-full rounded-lg border border-slate-200 bg-white px-4 py-3.5 text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-brand-500 focus:ring-4 focus:ring-brand-500/15";
 
-export default function CreateSessionScreen({ onCancel, onCreated }: Props) {
-  const { createSession } = useStore();
+export default function CreateSessionScreen({ token, onCancel, onCreated }: Props) {
   const [nama, setNama] = useState("");
-  const [tanggal, setTanggal] = useState(todayInput());
+  const [mulai, setMulai] = useState(() => toDateTimeInput(new Date()));
+  const [selesai, setSelesai] = useState(() => toDateTimeInput(new Date(Date.now() + DEFAULT_DURASI_MS)));
   const [touched, setTouched] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
+
+  // <input type="datetime-local"> memberi waktu lokal tanpa zona; new Date() membacanya sebagai waktu perangkat.
+  const tMulai = mulai ? new Date(mulai) : null;
+  const tSelesai = selesai ? new Date(selesai) : null;
 
   const errors = {
-    nama: nama.trim().length < 5 ? "Nama sesi minimal 5 karakter." : null,
-    tanggal: !tanggal ? "Tanggal sesi wajib diisi." : null,
+    nama: nama.trim().length < 3 ? "Nama sesi minimal 3 karakter." : null,
+    mulai: !tMulai ? "Waktu mulai wajib diisi." : null,
+    selesai: !tSelesai
+      ? "Waktu selesai wajib diisi."
+      : tMulai && tSelesai <= tMulai
+        ? "Waktu selesai harus setelah waktu mulai."
+        : tSelesai <= new Date()
+          ? "Waktu selesai harus di masa depan."
+          : null,
   };
 
-  function submit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
     setTouched(true);
-    if (errors.nama || errors.tanggal) return;
-    const [y, m, d] = tanggal.split("-").map(Number);
-    const session = createSession({ nama: nama.trim(), tanggal: new Date(y, m - 1, d) });
-    onCreated(session.id);
+    if (errors.nama || errors.mulai || errors.selesai || !tMulai || !tSelesai) return;
+    setSaving(true);
+    setServerError(null);
+    try {
+      const sesi = await createSesi(token, { nama: nama.trim(), waktu_mulai: tMulai, waktu_selesai: tSelesai });
+      onCreated(sesi.id);
+    } catch (err) {
+      setServerError(errorMessage(err));
+      setSaving(false);
+    }
   }
 
   return (
@@ -51,7 +67,7 @@ export default function CreateSessionScreen({ onCancel, onCreated }: Props) {
           <p className="font-medium text-slate-600">Instrumen Skrining</p>
           <p className="mt-2.5 flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3.5 font-semibold text-slate-900">
             <ClipboardIcon className="h-5 w-5 shrink-0 text-slate-600" />
-            {INSTRUMENT_NAME}
+            Skrining Awal (instrumen Level 1 aktif dari Super Admin)
           </p>
         </div>
 
@@ -62,6 +78,7 @@ export default function CreateSessionScreen({ onCancel, onCreated }: Props) {
           <input
             id="ses-nama"
             value={nama}
+            maxLength={150}
             onChange={(e) => setNama(e.target.value)}
             placeholder="Skrining Kelas 5 TA 2026/2027"
             className={`${inputClass} mt-2.5`}
@@ -73,27 +90,56 @@ export default function CreateSessionScreen({ onCancel, onCreated }: Props) {
           )}
         </div>
 
-        <div>
-          <label htmlFor="ses-tgl" className="font-medium text-slate-600">
-            Tanggal Sesi
-          </label>
-          <input
-            id="ses-tgl"
-            type="date"
-            value={tanggal}
-            onChange={(e) => setTanggal(e.target.value)}
-            className={`${inputClass} mt-2.5`}
-          />
-          {touched && errors.tanggal && <p className="mt-1.5 text-sm text-red-600">{errors.tanggal}</p>}
+        <div className="grid gap-6 sm:grid-cols-2">
+          <div>
+            <label htmlFor="ses-mulai" className="font-medium text-slate-600">
+              Waktu Mulai
+            </label>
+            <input
+              id="ses-mulai"
+              type="datetime-local"
+              value={mulai}
+              onChange={(e) => setMulai(e.target.value)}
+              className={`${inputClass} mt-2.5`}
+            />
+            {touched && errors.mulai ? (
+              <p className="mt-1.5 text-sm text-red-600">{errors.mulai}</p>
+            ) : (
+              <p className="mt-1.5 text-sm text-slate-400">Waktu yang sudah lewat berarti sesi langsung dibuka.</p>
+            )}
+          </div>
+          <div>
+            <label htmlFor="ses-selesai" className="font-medium text-slate-600">
+              Waktu Selesai
+            </label>
+            <input
+              id="ses-selesai"
+              type="datetime-local"
+              value={selesai}
+              onChange={(e) => setSelesai(e.target.value)}
+              className={`${inputClass} mt-2.5`}
+            />
+            {touched && errors.selesai ? (
+              <p className="mt-1.5 text-sm text-red-600">{errors.selesai}</p>
+            ) : (
+              <p className="mt-1.5 text-sm text-slate-400">Orang tua/wali tidak bisa bergabung setelah waktu ini.</p>
+            )}
+          </div>
         </div>
+
+        {serverError && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{serverError}</p>}
       </Card>
 
       <div className="mt-10 flex gap-5">
         <button type="button" onClick={onCancel} className="rounded-lg border border-slate-200 bg-white px-7 py-3 font-semibold text-slate-600 transition hover:bg-slate-50">
           Kembali
         </button>
-        <button type="submit" className="rounded-lg bg-brand-500 px-7 py-3 font-semibold text-white transition hover:bg-brand-600">
-          Buat Sesi
+        <button
+          type="submit"
+          disabled={saving}
+          className="rounded-lg bg-brand-500 px-7 py-3 font-semibold text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {saving ? "Menyimpan..." : "Buat Sesi"}
         </button>
       </div>
     </form>

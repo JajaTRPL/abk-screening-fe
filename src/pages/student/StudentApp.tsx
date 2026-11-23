@@ -1,20 +1,31 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import SessionShell, { SessionCard, primaryButtonClass } from "../../components/layout/SessionShell";
 import { CheckCircleIcon } from "../../components/ui/Icons";
-import { FOLLOW_UP_INSTRUMENTS, INITIAL_SCREENING } from "../../data/parentScreening";
-import { assignedInstruments } from "../../lib/dsm";
-import type { Child, Guardian } from "../../lib/session";
-import { useStore } from "../../store/context";
+import { errorMessage } from "../../lib/api";
+import {
+  fetchDashboardLanjutan,
+  fetchSoalLanjutan,
+  fetchSoalLevel1,
+  konfirmasiAnak,
+  mulaiSkrining,
+  simpanJawaban,
+  submitLanjutan,
+  submitLevel1,
+  type AnakPublik,
+  type DashboardLanjutan,
+  type KonfirmasiAnak,
+  type LembarSoal,
+  type SesiPublik,
+} from "../../lib/publicApi";
 import ChildConfirmScreen from "./ChildConfirmScreen";
 import ChildSelectScreen from "./ChildSelectScreen";
 import ConsentScreen from "./ConsentScreen";
 import { FollowUpListScreen, FollowUpReadyScreen } from "./FollowUpScreens";
-import GuardianScreen from "./GuardianScreen";
+import GuardianScreen, { type Guardian } from "./GuardianScreen";
 import JoinScreen from "./JoinScreen";
 import QuestionScreen from "./QuestionScreen";
 import SessionConfirmScreen from "./SessionConfirmScreen";
 import SubmitConfirmScreen from "./SubmitConfirmScreen";
-import WaitingScreen from "./WaitingScreen";
 
 type Step =
   | "join"
@@ -23,57 +34,143 @@ type Step =
   | "child-confirm"
   | "guardian"
   | "consent"
-  | "waiting"
+  | "loading"
   | "quiz"
   | "submit"
   | "followup-ready"
   | "followup"
-  | "instrument"
-  | "instrument-submit"
   | "done"
-  | "closed";
+  | "error";
 
-/** Soal yang sedang dikerjakan: skrining awal atau salah satu instrumen tindak lanjut. */
+/** Lembar soal yang sedang dikerjakan: skrining awal atau satu bagian lanjutan. */
 interface Sheet {
-  answers: Record<string, number>;
+  soal: LembarSoal;
+  /** pertanyaan_id → opsi_jawaban_id */
+  answers: Record<number, number>;
   index: number;
+  /** null = skrining awal, angka = tes_skrining_id bagian lanjutan */
+  lanjutanId: number | null;
 }
 
-const EMPTY_SHEET: Sheet = { answers: {}, index: 0 };
+function toSheet(soal: LembarSoal, lanjutanId: number | null): Sheet {
+  const answers: Record<number, number> = {};
+  for (const p of soal.pertanyaan) if (p.jawaban_terpilih !== null) answers[p.id] = p.jawaban_terpilih;
+  // Lanjutkan dari butir pertama yang belum dijawab.
+  const firstOpen = soal.pertanyaan.findIndex((p) => answers[p.id] === undefined);
+  return { soal, answers, index: firstOpen === -1 ? 0 : firstOpen, lanjutanId };
+}
 
 /**
  * Alur orang tua/wali: kode sesi → konfirmasi sesi → pilih & konfirmasi anak →
- * data wali → persetujuan → ruang tunggu → skrining awal → tindak lanjut.
+ * data wali → persetujuan → skrining awal → bagian lanjutan (bila ada).
+ * Setiap jawaban disimpan otomatis ke server, jadi pengisian bisa dilanjutkan bila terputus.
  */
 export default function StudentApp({ onExit }: { onExit: () => void }) {
-  const { school, roster, sessions, joinSession, beginAnswering, submitAnswers, submitFollowUp } = useStore();
   const [step, setStep] = useState<Step>("join");
-  const [sessionId, setSessionId] = useState<string | null>(null);
-  const [child, setChild] = useState<Child | null>(null);
+  const [sesi, setSesi] = useState<SesiPublik | null>(null);
+  const [anak, setAnak] = useState<AnakPublik | null>(null);
+  const [konfirmasi, setKonfirmasi] = useState<KonfirmasiAnak | null>(null);
   const [wali, setWali] = useState<Guardian | null>(null);
-  const [studentId, setStudentId] = useState<string | null>(null);
-  const [joinError, setJoinError] = useState<string | null>(null);
-  const [screening, setScreening] = useState<Sheet>(EMPTY_SHEET);
-  const [instrumentId, setInstrumentId] = useState<string | null>(null);
-  const [instrumentSheet, setInstrumentSheet] = useState<Sheet>(EMPTY_SHEET);
-
-  const session = sessions.find((s) => s.id === sessionId);
-  const student = session?.students.find((s) => s.id === studentId);
-  const instrument = FOLLOW_UP_INSTRUMENTS.find((i) => i.id === instrumentId);
-  const instruments = assignedInstruments(screening.answers);
+  const [token, setToken] = useState<string | null>(null);
+  const [sheet, setSheet] = useState<Sheet | null>(null);
+  const [dashboard, setDashboard] = useState<DashboardLanjutan | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [closingMessage, setClosingMessage] = useState<string | null>(null);
+  // Antrean autosave: jawaban dikirim berurutan agar jawaban terakhir yang menang.
+  const saving = useRef<Promise<void>>(Promise.resolve());
 
   function go(next: Step) {
     setStep(next);
     window.scrollTo({ top: 0 });
   }
 
-  if (step === "join" || !session) {
+  function fail(err: unknown) {
+    setError(errorMessage(err));
+    go("error");
+  }
+
+  /** Menentukan langkah berikutnya dari status pengisian di server. */
+  async function lanjutkanDariServer(t: string) {
+    go("loading");
+    try {
+      const dash = await fetchDashboardLanjutan(t);
+      setDashboard(dash);
+      if (dash.seluruh_selesai && dash.status_skrining === "selesai") {
+        setClosingMessage(dash.pesan_penutup);
+        go("done");
+      } else if (dash.total_instrumen > 0) {
+        go("followup");
+      } else {
+        setSheet(toSheet(await fetchSoalLevel1(t), null));
+        go("quiz");
+      }
+    } catch (err) {
+      fail(err);
+    }
+  }
+
+  async function bukaLanjutan(tesId: number) {
+    if (!token) return;
+    go("loading");
+    try {
+      setSheet(toSheet(await fetchSoalLanjutan(token, tesId), tesId));
+      setSaveError(null);
+      go("quiz");
+    } catch (err) {
+      fail(err);
+    }
+  }
+
+  function jawab(questionId: number, optionId: number) {
+    if (!token) return;
+    setSheet((s) => (s ? { ...s, answers: { ...s.answers, [questionId]: optionId } } : s));
+    setSaveError(null);
+    saving.current = saving.current
+      .then(() => simpanJawaban(token, questionId, optionId))
+      .catch((err) => setSaveError(errorMessage(err)));
+  }
+
+  async function kirim() {
+    if (!token || !sheet) return;
+    setBusy(true);
+    try {
+      await saving.current;
+      if (sheet.lanjutanId === null) {
+        const res = await submitLevel1(token);
+        if (res.tindak_lanjut_tersedia) {
+          setDashboard(await fetchDashboardLanjutan(token));
+          go("followup-ready");
+        } else {
+          setClosingMessage(res.pesan);
+          go("done");
+        }
+      } else {
+        const res = await submitLanjutan(token, sheet.lanjutanId);
+        if (res.selesai) {
+          setClosingMessage(res.pesan);
+          go("done");
+        } else {
+          setDashboard(await fetchDashboardLanjutan(token));
+          go("followup");
+        }
+      }
+    } catch (err) {
+      setSaveError(errorMessage(err));
+      go("quiz");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (step === "join" || !sesi) {
     return (
       <SessionShell header={false}>
         <JoinScreen
           onBack={onExit}
-          onFound={(id) => {
-            setSessionId(id);
+          onFound={(s) => {
+            setSesi(s);
             go("session");
           }}
         />
@@ -81,36 +178,42 @@ export default function StudentApp({ onExit }: { onExit: () => void }) {
     );
   }
 
-  // Sebelum terdaftar, bilah atas menampilkan kode sesi; setelahnya berupa pil "Sesi Aktif".
+  // Sebelum persetujuan, bilah atas menampilkan kode sesi; setelahnya berupa pil "Sesi Aktif".
   const preJoin = (content: React.ReactNode) => (
-    <SessionShell title={`Kenali Potensi Anak — Sesi ${session.kode}`}>{content}</SessionShell>
+    <SessionShell title={`Kenali Potensi Anak — Sesi ${sesi.kode}`}>{content}</SessionShell>
   );
   const joined = (content: React.ReactNode, centered = true) => (
-    <SessionShell badge={`Sesi Aktif: ${session.kode}`} centered={centered}>
+    <SessionShell badge={`Sesi Aktif: ${sesi.kode}`} centered={centered}>
       {content}
     </SessionShell>
   );
 
   switch (step) {
     case "session":
-      return preJoin(<SessionConfirmScreen session={session} onBack={() => go("join")} onConfirm={() => go("child")} />);
+      return preJoin(<SessionConfirmScreen sesi={sesi} onBack={() => go("join")} onConfirm={() => go("child")} />);
 
     case "child":
       return preJoin(
         <ChildSelectScreen
-          roster={roster}
-          registeredIds={session.students.flatMap((s) => (s.childId ? [s.childId] : []))}
-          initial={child}
+          kode={sesi.kode}
+          initial={anak}
           onBack={() => go("session")}
-          onSelect={(c) => {
-            setChild(c);
-            go("child-confirm");
+          onSelect={async (a) => {
+            setAnak(a);
+            try {
+              setKonfirmasi(await konfirmasiAnak(sesi.kode, a.id));
+              go("child-confirm");
+            } catch (err) {
+              fail(err);
+            }
           }}
         />,
       );
 
     case "child-confirm":
-      return preJoin(<ChildConfirmScreen child={child!} onBack={() => go("child")} onConfirm={() => go("guardian")} />);
+      return preJoin(
+        <ChildConfirmScreen anak={konfirmasi!} onBack={() => go("child")} onConfirm={() => go("guardian")} />,
+      );
 
     case "guardian":
       return preJoin(
@@ -127,51 +230,49 @@ export default function StudentApp({ onExit }: { onExit: () => void }) {
     case "consent":
       return joined(
         <ConsentScreen
-          error={joinError}
+          error={error}
           onBack={() => go("guardian")}
-          onAgree={() => {
-            const res = joinSession(session.id, child!, wali!);
-            if (!res.ok) {
-              setJoinError(res.error);
-              return;
+          onAgree={async () => {
+            if (busy || !anak || !wali) return;
+            setBusy(true);
+            setError(null);
+            try {
+              const res = await mulaiSkrining({
+                kode: sesi.kode,
+                siswa_id: anak.id,
+                nama_responden: wali.nama,
+                nomor_hp_responden: wali.hp,
+                hubungan_responden: wali.hubungan,
+              });
+              setToken(res.token);
+              await lanjutkanDariServer(res.token);
+            } catch (err) {
+              setError(errorMessage(err));
+            } finally {
+              setBusy(false);
             }
-            setJoinError(null);
-            setStudentId(res.studentId);
-            go("waiting");
           }}
         />,
       );
-  }
 
-  if (!student) return null;
-
-  switch (step) {
-    case "waiting":
+    case "loading":
       return joined(
-        <WaitingScreen
-          rows={[
-            { label: "Nama Sekolah", value: school.nama },
-            { label: "Nama Sesi", value: session.nama },
-            { label: "Nama Anak", value: student.nama },
-            { label: "Kelas", value: student.kelas },
-          ]}
-          started={session.status === "berjalan"}
-          onStart={() => {
-            beginAnswering(session.id, student.id);
-            go("quiz");
-          }}
-        />,
+        <SessionCard className="max-w-xl text-center">
+          <p className="py-10 text-slate-500">Memuat...</p>
+        </SessionCard>,
       );
 
     case "quiz":
       return joined(
         <QuestionScreen
-          title={INITIAL_SCREENING.nama}
-          questions={INITIAL_SCREENING.questions}
-          answers={screening.answers}
-          index={screening.index}
-          onAnswer={(qid, choice) => setScreening((s) => ({ ...s, answers: { ...s.answers, [qid]: choice } }))}
-          onNavigate={(index) => setScreening((s) => ({ ...s, index }))}
+          title={sheet!.soal.judul}
+          petunjuk={sheet!.soal.petunjuk}
+          questions={sheet!.soal.pertanyaan}
+          answers={sheet!.answers}
+          index={sheet!.index}
+          saveError={saveError}
+          onAnswer={jawab}
+          onNavigate={(index) => setSheet((s) => (s ? { ...s, index } : s))}
           onFinish={() => go("submit")}
         />,
         false,
@@ -180,14 +281,10 @@ export default function StudentApp({ onExit }: { onExit: () => void }) {
     case "submit":
       return joined(
         <SubmitConfirmScreen
-          answered={Object.keys(screening.answers).length}
-          total={INITIAL_SCREENING.questions.length}
+          answered={sheet!.soal.pertanyaan.filter((p) => sheet!.answers[p.id] !== undefined).length}
+          total={sheet!.soal.pertanyaan.length}
           onReview={() => go("quiz")}
-          onSubmit={() => {
-            if (!submitAnswers(session.id, student.id, screening.answers)) go("closed");
-            // Tanpa domain yang memenuhi ambang, skrining selesai di Level 1.
-            else go(instruments.length > 0 ? "followup-ready" : "done");
-          }}
+          onSubmit={() => void kirim()}
         />,
       );
 
@@ -197,40 +294,11 @@ export default function StudentApp({ onExit }: { onExit: () => void }) {
     case "followup":
       return joined(
         <FollowUpListScreen
-          instruments={instruments}
-          doneIds={Object.keys(student.followUp ?? {})}
-          onStart={(id) => {
-            setInstrumentId(id);
-            setInstrumentSheet(EMPTY_SHEET);
-            go("instrument");
-          }}
-          onFinish={() => go("done")}
-        />,
-      );
-
-    case "instrument":
-      return joined(
-        <QuestionScreen
-          title={instrument!.nama}
-          questions={instrument!.questions}
-          answers={instrumentSheet.answers}
-          index={instrumentSheet.index}
-          onAnswer={(qid, choice) => setInstrumentSheet((s) => ({ ...s, answers: { ...s.answers, [qid]: choice } }))}
-          onNavigate={(index) => setInstrumentSheet((s) => ({ ...s, index }))}
-          onFinish={() => go("instrument-submit")}
-        />,
-        false,
-      );
-
-    case "instrument-submit":
-      return joined(
-        <SubmitConfirmScreen
-          answered={Object.keys(instrumentSheet.answers).length}
-          total={instrument!.questions.length}
-          onReview={() => go("instrument")}
-          onSubmit={() => {
-            submitFollowUp(session.id, student.id, instrument!.id, instrumentSheet.answers);
-            go("followup");
+          instruments={dashboard?.daftar_instrumen ?? []}
+          onStart={(id) => void bukaLanjutan(id)}
+          onFinish={() => {
+            setClosingMessage(dashboard?.pesan_penutup ?? null);
+            go("done");
           }}
         />,
       );
@@ -242,14 +310,20 @@ export default function StudentApp({ onExit }: { onExit: () => void }) {
       <span className={`mx-auto flex h-20 w-20 items-center justify-center rounded-full ${done ? "bg-emerald-50 text-emerald-600" : "bg-orange-50 text-orange-600"}`}>
         <CheckCircleIcon className="h-10 w-10" />
       </span>
-      <h1 className="mt-6 text-2xl font-bold text-slate-900">{done ? "Terima kasih!" : "Sesi sudah diakhiri"}</h1>
+      <h1 className="mt-6 text-2xl font-bold text-slate-900">{done ? "Terima kasih!" : "Terjadi kendala"}</h1>
       <p className="mt-3 leading-relaxed text-slate-500">
         {done
-          ? `Seluruh skrining untuk ${student.nama} sudah terkirim. Pihak sekolah akan menghubungi Anda bila diperlukan tindak lanjut.`
-          : "Pihak sekolah sudah mengakhiri sesi sebelum jawaban terkirim. Silakan hubungi pihak sekolah."}
+          ? (closingMessage ??
+            `Seluruh skrining untuk ${anak?.nama ?? "anak Anda"} sudah terkirim. Pihak sekolah akan menghubungi Anda bila diperlukan tindak lanjut.`)
+          : `${error ?? "Terjadi kesalahan."} Silakan coba lagi atau hubungi pihak sekolah.`}
       </p>
-      <button onClick={onExit} className={`${primaryButtonClass} mt-8 w-full`}>
-        Selesai
+      {!done && token && (
+        <button onClick={() => void lanjutkanDariServer(token)} className={`${primaryButtonClass} mt-8 w-full`}>
+          Coba Lagi
+        </button>
+      )}
+      <button onClick={onExit} className={`${done ? primaryButtonClass : "rounded-lg border border-slate-200 px-7 py-3 font-semibold text-slate-600"} mt-4 w-full`}>
+        {done ? "Selesai" : "Keluar"}
       </button>
     </SessionCard>,
   );
