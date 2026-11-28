@@ -28,8 +28,8 @@ export function isReadOnly(auth: SchoolAuth) {
 
 // ---------------------------------------------------------------- Tipe data
 
-/** Dihitung backend dari jendela waktu sesi. */
-export type SessionStatus = "menunggu" | "aktif" | "selesai";
+/** Sesi langsung aktif saat dibuat; menjadi selesai saat diakhiri sekolah atau Super Admin. */
+export type SessionStatus = "aktif" | "selesai";
 export type JenisKelamin = "L" | "P";
 export type TinjauanStatus = "belum_ditinjau" | "sudah_ditinjau" | "dirujuk";
 export type Tahap = "level1" | "level2";
@@ -49,17 +49,27 @@ export interface SesiDto {
   id: number;
   nama: string;
   kode: string;
-  waktu_mulai: string;
-  waktu_selesai: string;
   status: SessionStatus;
+  /** YYYY-MM-DD, tanggal sesi dibuat (WIB). */
+  tanggal_pelaksanaan: string;
+  /** Tes Level 1 yang dipilih saat membuat sesi. */
+  tes: { id: number; nama: string };
+  created_at: string;
+  updated_at: string;
   jumlah_peserta: number;
   jumlah_selesai: number;
 }
 
 export interface SesiDetail extends SesiDto {
   jumlah_belum_selesai: number;
-  jumlah_level1_selesai: number;
-  jumlah_lanjut_level2: number;
+}
+
+/** Tes Level 1 aktif yang bisa dipilih saat membuat sesi. */
+export interface TesPilihan {
+  id: number;
+  nama: string;
+  jenjang: string | null;
+  deskripsi: string | null;
 }
 
 export interface DashboardDto {
@@ -130,7 +140,7 @@ export interface JawabanButir {
 export interface HasilDetail {
   id: number;
   siswa: { id: number; nama: string; nisn: string; jenis_kelamin: JenisKelamin; kelas: { id: number; nama: string } };
-  sesi: { id: number; kode: string; nama: string; waktu_mulai: string; waktu_selesai: string };
+  sesi: { id: number; kode: string; nama: string; status: SessionStatus; tanggal_pelaksanaan: string };
   responden: { nama: string; nomor_hp: string; hubungan: string };
   waktu_mulai: string;
   waktu_selesai: string | null;
@@ -248,7 +258,7 @@ export async function deleteSiswa(token: string, id: number): Promise<Mutasi> {
 
 export async function fetchSesiList(
   auth: SchoolAuth,
-  q: { page?: number; limit?: number; status?: SessionStatus | ""; search?: string; tanggal?: string },
+  q: { page?: number; limit?: number; status?: SessionStatus | "" },
   signal?: AbortSignal,
 ): Promise<Paged<SesiDto>> {
   const { token, base } = scope(auth);
@@ -261,25 +271,24 @@ export async function fetchSesi(auth: SchoolAuth, id: number, signal?: AbortSign
   return (await api<SesiDetail>(token, `${base}/sesi/${id}`, { signal })).data;
 }
 
-/** Waktu dikirim sebagai ISO 8601 UTC (berakhiran Z), sesuai syarat zona waktu eksplisit di backend. */
-export async function createSesi(token: string, input: { nama: string; waktu_mulai: Date; waktu_selesai: Date }) {
-  const body = {
-    nama: input.nama,
-    waktu_mulai: input.waktu_mulai.toISOString(),
-    waktu_selesai: input.waktu_selesai.toISOString(),
-  };
-  return api<SesiDto>(token, "/sekolah/sesi", { method: "POST", body }) as Promise<Mutasi<SesiDto>>;
+/** Tes Level 1 aktif untuk dipilih saat membuat sesi. */
+export async function fetchTesPilihan(token: string, signal?: AbortSignal) {
+  return (await api<TesPilihan[]>(token, "/sekolah/tes", { signal })).data;
 }
 
-/** Membuka sesi yang masih menunggu sekarang juga (waktu mulai dimajukan ke saat ini). */
-export async function startSesiNow(token: string, id: number) {
-  const body = { waktu_mulai: new Date().toISOString() };
-  return api<SesiDto>(token, `/sekolah/sesi/${id}`, { method: "PATCH", body }) as Promise<Mutasi<SesiDto>>;
+/** Sesi langsung aktif; tanggal pelaksanaan diisi backend (hari ini, WIB). */
+export async function createSesi(token: string, input: { nama: string; tes_skrining_id: number }): Promise<Mutasi<SesiDto>> {
+  return api<SesiDto>(token, "/sekolah/sesi", { method: "POST", body: input });
 }
 
-/** Menutup sesi aktif sekarang. Sesi yang ditutup tidak bisa dibuka lagi. */
-export async function tutupSesi(token: string, id: number): Promise<Mutasi<SesiDto>> {
-  return api<SesiDto>(token, `/sekolah/sesi/${id}/tutup`, { method: "POST" });
+/** Hanya nama sesi yang dapat diubah. */
+export async function updateSesi(token: string, id: number, input: { nama: string }): Promise<Mutasi<SesiDto>> {
+  return api<SesiDto>(token, `/sekolah/sesi/${id}`, { method: "PATCH", body: input });
+}
+
+/** Mengakhiri sesi aktif. Sesi yang diakhiri tidak bisa dibuka lagi. */
+export async function akhiriSesi(token: string, id: number): Promise<Mutasi<SesiDto>> {
+  return api<SesiDto>(token, `/sekolah/sesi/${id}/akhiri`, { method: "POST" });
 }
 
 export async function deleteSesi(token: string, id: number): Promise<Mutasi> {
@@ -316,7 +325,6 @@ export async function saveTinjauan(
 // ---------------------------------------------------------------- Label tampilan
 
 export const SESSION_STATUS: Record<SessionStatus, { label: string; tone: "blue" | "orange" | "green" }> = {
-  menunggu: { label: "Menunggu", tone: "orange" },
   aktif: { label: "Aktif", tone: "blue" },
   selesai: { label: "Selesai", tone: "green" },
 };

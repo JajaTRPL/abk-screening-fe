@@ -1,14 +1,14 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { SessionStatusBadge } from "../../../components/school/SessionBadges";
 import DataTable, { LinkButton, type Column } from "../../../components/ui/DataTable";
 import ErrorBanner from "../../../components/ui/ErrorBanner";
 import { Card } from "../../../components/ui/Form";
-import { GraduationIcon, SearchIcon } from "../../../components/ui/Icons";
+import { GraduationIcon } from "../../../components/ui/Icons";
 import PageHeader from "../../../components/ui/PageHeader";
 import Pagination from "../../../components/ui/Pagination";
 import StartButton from "../../../components/ui/StartButton";
-import { formatTanggal } from "../../../lib/school";
-import { fetchSesiList, type SesiDto, type SessionStatus } from "../../../lib/schoolApi";
+import { formatTanggal, tanggalSesi } from "../../../lib/school";
+import { SESSION_STATUS, fetchSesiList, type SesiDto, type SessionStatus } from "../../../lib/schoolApi";
 import { serverPager } from "../../../lib/serverPager";
 import { useApi } from "../../../lib/useApi";
 
@@ -21,33 +21,21 @@ interface Props {
 const PER_PAGE = 10;
 
 const STEPS = [
-  { title: "Isi detail sesi", body: "Tentukan nama sesi serta waktu mulai dan selesainya." },
+  { title: "Isi detail sesi", body: "Tentukan nama sesi dan pilih tes skrining awal. Sesi langsung aktif." },
   { title: "Bagikan kode sesi", body: "Orang tua/wali memasukkan kode sesi dari perangkat masing-masing selama sesi aktif." },
-  { title: "Pantau & tutup sesi", body: "Pantau progres pengisian, lalu tutup sesi atau biarkan berakhir sesuai jadwal." },
+  { title: "Pantau & akhiri sesi", body: "Pantau progres pengisian, lalu akhiri sesi bila sudah selesai." },
 ];
 
 export default function SessionsScreen({ token, onCreate, onOpen }: Props) {
-  /** Tanggal dalam format input date (YYYY-MM-DD). */
-  const [tanggal, setTanggal] = useState("");
-  const [query, setQuery] = useState("");
-  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState<SessionStatus | "">("");
   const [page, setPage] = useState(1);
 
-  // Pencarian ditunda 300 ms agar tidak memanggil API di setiap ketukan.
-  useEffect(() => {
-    const t = setTimeout(() => {
-      setSearch(query.trim());
-      setPage(1);
-    }, 300);
-    return () => clearTimeout(t);
-  }, [query]);
-
   const { data, loading, error, reload } = useApi(
-    (signal) => fetchSesiList(token, { page, limit: PER_PAGE, search, tanggal }, signal),
-    [token, page, search, tanggal],
+    (signal) => fetchSesiList(token, { page, limit: PER_PAGE, status }, signal),
+    [token, page, status],
   );
   const rows = data?.items ?? [];
-  const filtered = search !== "" || tanggal !== "";
+  const filtered = status !== "";
   /** Sekolah belum pernah membuat sesi sama sekali → tampilkan panduan awal. */
   const firstTime = !loading && !error && !filtered && data?.pagination.total === 0;
 
@@ -75,7 +63,8 @@ export default function SessionsScreen({ token, onCreate, onOpen }: Props) {
   const columns: Column<SesiDto>[] = [
     { key: "kode", header: "ID Sesi", cell: (s) => <span className="font-bold text-slate-900">{s.kode}</span> },
     { key: "nama", header: "Nama Sesi Skrining", card: "title", cell: (s) => <span className="text-slate-700 lg:font-normal">{s.nama}</span> },
-    { key: "tanggal", header: "Tanggal", cell: (s) => <span className="whitespace-nowrap text-slate-600">{formatTanggal(new Date(s.waktu_mulai))}</span> },
+    { key: "tanggal", header: "Tanggal", cell: (s) => <span className="whitespace-nowrap text-slate-600">{formatTanggal(tanggalSesi(s.tanggal_pelaksanaan))}</span> },
+    { key: "tes", header: "Tes", cell: (s) => <span className="text-slate-600">{s.tes.nama}</span> },
     { key: "peserta", header: "Peserta", cell: (s) => <span className="whitespace-nowrap text-slate-600">{s.jumlah_peserta} Siswa</span> },
     { key: "status", header: "Status", card: "badge", cell: (s) => <SessionStatusBadge status={s.status} /> },
     {
@@ -92,32 +81,22 @@ export default function SessionsScreen({ token, onCreate, onOpen }: Props) {
       {header}
 
       <Card className="mt-6 flex flex-wrap gap-3 p-4">
-        <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
-          <input
-            type="date"
-            value={tanggal}
-            onChange={(e) => {
-              setTanggal(e.target.value);
-              setPage(1);
-            }}
-            aria-label="Filter tanggal"
-            className="bg-transparent text-slate-700 outline-none"
-          />
-          {tanggal && (
-            <button onClick={() => setTanggal("")} className="text-xs text-slate-400 hover:text-slate-600">
-              Reset
-            </button>
-          )}
-        </label>
-        <label className="flex min-w-0 flex-1 items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm sm:max-w-xs">
-          <SearchIcon className="h-4 w-4 shrink-0 text-slate-400" />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Cari kode atau nama sesi..."
-            className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-slate-400"
-          />
-        </label>
+        <select
+          value={status}
+          onChange={(e) => {
+            setStatus(e.target.value as SessionStatus | "");
+            setPage(1);
+          }}
+          aria-label="Filter status sesi"
+          className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none focus:border-[#3159DB]"
+        >
+          <option value="">Semua Status</option>
+          {(Object.keys(SESSION_STATUS) as SessionStatus[]).map((k) => (
+            <option key={k} value={k}>
+              {SESSION_STATUS[k].label}
+            </option>
+          ))}
+        </select>
       </Card>
 
       <Card className="mt-4 p-3 sm:p-5">

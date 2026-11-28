@@ -3,8 +3,8 @@ import { Card } from "../../../components/ui/Form";
 import { ClipboardIcon } from "../../../components/ui/Icons";
 import PageHeader from "../../../components/ui/PageHeader";
 import { errorMessage } from "../../../lib/api";
-import { toDateTimeInput } from "../../../lib/school";
-import { createSesi } from "../../../lib/schoolApi";
+import { createSesi, fetchTesPilihan } from "../../../lib/schoolApi";
+import { useApi } from "../../../lib/useApi";
 
 interface Props {
   token: string;
@@ -13,43 +13,33 @@ interface Props {
   onCreated: (sessionId: number, message: string) => void;
 }
 
-const DEFAULT_DURASI_MS = 2 * 60 * 60 * 1000;
-
 const inputClass =
   "w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#3159DB] focus:bg-white focus:ring-4 focus:ring-[#3159DB]/15";
 
 export default function CreateSessionScreen({ token, onCancel, onCreated }: Props) {
   const [nama, setNama] = useState("");
-  const [mulai, setMulai] = useState(() => toDateTimeInput(new Date()));
-  const [selesai, setSelesai] = useState(() => toDateTimeInput(new Date(Date.now() + DEFAULT_DURASI_MS)));
+  const [pilihanTes, setTesId] = useState<number | null>(null);
   const [touched, setTouched] = useState(false);
   const [saving, setSaving] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
-
-  // <input type="datetime-local"> memberi waktu lokal tanpa zona; new Date() membacanya sebagai waktu perangkat.
-  const tMulai = mulai ? new Date(mulai) : null;
-  const tSelesai = selesai ? new Date(selesai) : null;
+  const tes = useApi((signal) => fetchTesPilihan(token, signal), [token]);
+  const daftarTes = tes.data ?? [];
+  // Bila hanya ada satu tes Level 1 aktif, langsung dipakai tanpa perlu dipilih.
+  const tesId = pilihanTes ?? (daftarTes.length === 1 ? daftarTes[0].id : null);
 
   const errors = {
     nama: nama.trim().length < 3 ? "Nama sesi minimal 3 karakter." : null,
-    mulai: !tMulai ? "Waktu mulai wajib diisi." : null,
-    selesai: !tSelesai
-      ? "Waktu selesai wajib diisi."
-      : tMulai && tSelesai <= tMulai
-        ? "Waktu selesai harus setelah waktu mulai."
-        : tSelesai <= new Date()
-          ? "Waktu selesai harus di masa depan."
-          : null,
+    tes: tesId === null ? "Tes skrining wajib dipilih." : null,
   };
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setTouched(true);
-    if (errors.nama || errors.mulai || errors.selesai || !tMulai || !tSelesai) return;
+    if (errors.nama || errors.tes || tesId === null) return;
     setSaving(true);
     setServerError(null);
     try {
-      const res = await createSesi(token, { nama: nama.trim(), waktu_mulai: tMulai, waktu_selesai: tSelesai });
+      const res = await createSesi(token, { nama: nama.trim(), tes_skrining_id: tesId });
       onCreated(res.data.id, res.message);
     } catch (err) {
       setServerError(errorMessage(err));
@@ -65,11 +55,35 @@ export default function CreateSessionScreen({ token, onCancel, onCreated }: Prop
         <h2 className="text-sm font-bold text-slate-900">Detail Informasi Sesi</h2>
 
         <div>
-          <p className="text-xs font-semibold text-slate-600">Instrumen Skrining</p>
-          <p className="mt-2 flex items-center gap-2.5 rounded-lg bg-slate-50 px-3 py-2.5 text-sm font-semibold text-slate-900">
-            <ClipboardIcon className="h-4 w-4 shrink-0 text-slate-500" />
-            Skrining Awal (instrumen Level 1 aktif dari Super Admin)
-          </p>
+          <label htmlFor="ses-tes" className="text-xs font-semibold text-slate-600">
+            Tes Skrining Awal
+          </label>
+          <div className="relative mt-2">
+            <ClipboardIcon className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-500" />
+            <select
+              id="ses-tes"
+              value={tesId ?? ""}
+              onChange={(e) => setTesId(e.target.value ? Number(e.target.value) : null)}
+              disabled={tes.loading || daftarTes.length === 0}
+              className={`${inputClass} pl-9`}
+            >
+              <option value="">{tes.loading ? "Memuat tes..." : "Pilih tes skrining"}</option>
+              {daftarTes.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.jenjang ? `${t.nama} (${t.jenjang})` : t.nama}
+                </option>
+              ))}
+            </select>
+          </div>
+          {tes.error ? (
+            <p className="mt-1.5 text-xs text-red-600">{tes.error}</p>
+          ) : !tes.loading && daftarTes.length === 0 ? (
+            <p className="mt-1.5 text-xs text-red-600">Belum ada tes skrining awal yang aktif. Hubungi Super Admin.</p>
+          ) : touched && errors.tes ? (
+            <p className="mt-1.5 text-xs text-red-600">{errors.tes}</p>
+          ) : (
+            <p className="mt-1.5 text-xs text-slate-400">Tes tidak dapat diganti setelah sesi dibuat.</p>
+          )}
         </div>
 
         <div>
@@ -91,42 +105,9 @@ export default function CreateSessionScreen({ token, onCancel, onCreated }: Prop
           )}
         </div>
 
-        <div className="grid gap-5 sm:grid-cols-2">
-          <div>
-            <label htmlFor="ses-mulai" className="text-xs font-semibold text-slate-600">
-              Waktu Mulai
-            </label>
-            <input
-              id="ses-mulai"
-              type="datetime-local"
-              value={mulai}
-              onChange={(e) => setMulai(e.target.value)}
-              className={`${inputClass} mt-2`}
-            />
-            {touched && errors.mulai ? (
-              <p className="mt-1.5 text-xs text-red-600">{errors.mulai}</p>
-            ) : (
-              <p className="mt-1.5 text-xs text-slate-400">Waktu yang sudah lewat berarti sesi langsung dibuka.</p>
-            )}
-          </div>
-          <div>
-            <label htmlFor="ses-selesai" className="text-xs font-semibold text-slate-600">
-              Waktu Selesai
-            </label>
-            <input
-              id="ses-selesai"
-              type="datetime-local"
-              value={selesai}
-              onChange={(e) => setSelesai(e.target.value)}
-              className={`${inputClass} mt-2`}
-            />
-            {touched && errors.selesai ? (
-              <p className="mt-1.5 text-xs text-red-600">{errors.selesai}</p>
-            ) : (
-              <p className="mt-1.5 text-xs text-slate-400">Orang tua/wali tidak bisa bergabung setelah waktu ini.</p>
-            )}
-          </div>
-        </div>
+        <p className="rounded-lg bg-[#EAF0FE] px-3 py-2.5 text-xs text-[#3159DB]">
+          Sesi langsung aktif setelah dibuat dan tetap terbuka sampai Anda mengakhirinya.
+        </p>
 
         {serverError && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{serverError}</p>}
       </Card>

@@ -9,7 +9,7 @@ import PageHeader from "../../../components/ui/PageHeader";
 import Pagination from "../../../components/ui/Pagination";
 import { errorMessage } from "../../../lib/api";
 import { HASIL_HEADER, downloadRows, fetchAllHasil, hasilLine } from "../../../lib/exportCsv";
-import { formatTanggalPanjang } from "../../../lib/school";
+import { formatTanggalPanjang, tanggalSesi } from "../../../lib/school";
 import { TAHAP_LABEL, fetchHasilSesi, fetchKelas, fetchSesi, type HasilRow, type SchoolAuth, type Tahap } from "../../../lib/schoolApi";
 import { serverPager } from "../../../lib/serverPager";
 import { useApi } from "../../../lib/useApi";
@@ -52,7 +52,15 @@ export default function SessionResultScreen({ token, sessionId, onBack, onViewSt
     return () => clearTimeout(t);
   }, [query]);
 
-  const sesiReq = useApi((signal) => fetchSesi(token, sessionId, signal), [token, sessionId]);
+  // Detail sesi tidak memuat jumlah per tahap; jumlah yang lanjut ke Level 2 diambil dari total
+  // daftar hasil dengan filter tahap (cukup 1 baris).
+  const sesiReq = useApi(async (signal) => {
+    const [detail, level2] = await Promise.all([
+      fetchSesi(token, sessionId, signal),
+      fetchHasilSesi(token, sessionId, { page: 1, limit: 1, tahap: "level2" }, signal),
+    ]);
+    return { ...detail, jumlah_lanjut_level2: level2.pagination.total };
+  }, [token, sessionId]);
   const kelasReq = useApi((signal) => fetchKelas(token, signal), [token]);
   const hasilReq = useApi(
     (signal) => fetchHasilSesi(token, sessionId, { page, limit: PER_PAGE, search, tahap, kelas_id: kelasId }, signal),
@@ -186,7 +194,7 @@ export default function SessionResultScreen({ token, sessionId, onBack, onViewSt
           items={[
             { label: "Nama Sesi", value: sesi.nama },
             { label: "Kode Sesi", value: <span className="text-[#3159DB]">{sesi.kode}</span> },
-            { label: "Tanggal Sesi", value: formatTanggalPanjang(sesi.waktu_mulai) },
+            { label: "Tanggal Sesi", value: formatTanggalPanjang(tanggalSesi(sesi.tanggal_pelaksanaan)) },
             { label: "Total Peserta", value: `${sesi.jumlah_peserta} Siswa` },
           ]}
         />
@@ -194,9 +202,9 @@ export default function SessionResultScreen({ token, sessionId, onBack, onViewSt
 
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <LevelCard
-          title="Level 1 : Skrining Awal"
-          value={sesi.jumlah_level1_selesai}
-          caption="Jumlah murid yang menyelesaikan Level 1"
+          title="Selesai Skrining"
+          value={sesi.jumlah_selesai}
+          caption={`Dari ${sesi.jumlah_peserta} murid, ${sesi.jumlah_belum_selesai} belum selesai`}
           dot="bg-emerald-500"
           tone="text-emerald-600"
         />

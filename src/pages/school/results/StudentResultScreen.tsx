@@ -7,7 +7,7 @@ import { CheckCircleIcon, CopyIcon, InfoIcon, WarningIcon } from "../../../compo
 import PageHeader from "../../../components/ui/PageHeader";
 import { errorMessage } from "../../../lib/api";
 import { downloadRows } from "../../../lib/exportCsv";
-import { formatTanggalPanjang, formatWaktu } from "../../../lib/school";
+import { formatTanggalPanjang, formatWaktu, tanggalSesi } from "../../../lib/school";
 import {
   HUBUNGAN_LABEL,
   TINJAUAN_LABEL,
@@ -124,7 +124,7 @@ export default function StudentResultScreen({ token, hasilId, onBackToList, onBa
             { label: "Nama Siswa", value: h.siswa.nama },
             { label: "Kelas", value: h.siswa.kelas.nama },
             { label: "Kode Sesi", value: h.sesi.kode },
-            { label: "Tanggal Sesi", value: formatTanggalPanjang(h.sesi.waktu_mulai) },
+            { label: "Tanggal Sesi", value: formatTanggalPanjang(tanggalSesi(h.sesi.tanggal_pelaksanaan)) },
           ]}
         />
       </div>

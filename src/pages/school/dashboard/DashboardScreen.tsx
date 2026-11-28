@@ -6,7 +6,7 @@ import { Card } from "../../../components/ui/Form";
 import { ClockIcon, RefreshIcon, UsersIcon } from "../../../components/ui/Icons";
 import PageHeader from "../../../components/ui/PageHeader";
 import StartButton from "../../../components/ui/StartButton";
-import { formatTanggal } from "../../../lib/school";
+import { formatTanggal, tanggalSesi } from "../../../lib/school";
 import { fetchDashboard, type SessionStatus, type SesiDto } from "../../../lib/schoolApi";
 import { useApi } from "../../../lib/useApi";
 
@@ -39,7 +39,7 @@ export default function DashboardScreen({ token, onCreate, onOpen }: Props) {
         </button>
       ),
     },
-    { key: "tanggal", header: "Tanggal", cell: (s) => <span className="whitespace-nowrap text-slate-600">{formatTanggal(new Date(s.waktu_mulai))}</span> },
+    { key: "tanggal", header: "Tanggal", cell: (s) => <span className="whitespace-nowrap text-slate-600">{formatTanggal(tanggalSesi(s.tanggal_pelaksanaan))}</span> },
     { key: "peserta", header: "Peserta", cell: (s) => <span className="whitespace-nowrap text-slate-600">{s.jumlah_peserta} Siswa</span> },
     { key: "status", header: "Status", card: "badge", cell: (s) => <SessionStatusBadge status={s.status} /> },
   ];

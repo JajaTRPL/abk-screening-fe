@@ -6,12 +6,11 @@ import { ChevronRightIcon, CopyIcon, SearchIcon, UsersIcon } from "../../../comp
 import { ConfirmDialog } from "../../../components/ui/Modal";
 import Pagination, { usePagination } from "../../../components/ui/Pagination";
 import { errorMessage } from "../../../lib/api";
-import { formatTanggalPanjang, formatWaktu } from "../../../lib/school";
+import { formatTanggalPanjang, tanggalSesi } from "../../../lib/school";
 import {
   fetchHasilSesi,
+  akhiriSesi,
   fetchSesi,
-  startSesiNow,
-  tutupSesi,
   type HasilRow,
   type SesiDetail,
 } from "../../../lib/schoolApi";
@@ -126,11 +125,7 @@ export default function SessionMonitorScreen({ token, sessionId, initialNotice, 
 
       <Card className="sticky bottom-4 z-10 mt-4 flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-5">
         <ProgressSummary sesi={sesi} />
-        {sesi.status === "menunggu" ? (
-          <ActionButton onClick={() => run(() => startSesiNow(token, sesi.id))} disabled={busy}>
-            Buka Sesi Sekarang
-          </ActionButton>
-        ) : sesi.status === "aktif" ? (
+        {sesi.status === "aktif" ? (
           <ActionButton onClick={() => setConfirmEnd(true)} disabled={busy}>
             Akhiri Sesi Skrining
           </ActionButton>
@@ -154,7 +149,7 @@ Sesi yang sudah diakhiri tidak dapat dibuka kembali.`}
           onCancel={() => setConfirmEnd(false)}
           onConfirm={() => {
             setConfirmEnd(false);
-            void run(() => tutupSesi(token, sesi.id));
+            void run(() => akhiriSesi(token, sesi.id));
           }}
         />
       )}
@@ -177,7 +172,6 @@ function ActionButton({ onClick, disabled, children }: { onClick: () => void; di
 function SessionHeader({ sesi }: { sesi: SesiDetail }) {
   const [copied, setCopied] = useState(false);
   const chip = {
-    menunggu: { label: "Terjadwal", className: "bg-orange-50 text-orange-700" },
     aktif: { label: "Aktif", className: "bg-emerald-50 text-emerald-700" },
     selesai: { label: "Selesai", className: "bg-slate-100 text-slate-600" },
   }[sesi.status];
@@ -200,8 +194,8 @@ function SessionHeader({ sesi }: { sesi: SesiDetail }) {
           <span className={`rounded-full px-2 py-0.5 font-semibold ${chip.className}`}>● {chip.label}</span>
         </div>
         <h1 className="mt-2 text-xl font-bold text-slate-900 sm:text-2xl">{sesi.nama}</h1>
-        <p className="mt-1 text-xs text-slate-500" title={`${formatWaktu(sesi.waktu_mulai)} – ${formatWaktu(sesi.waktu_selesai)}`}>
-          {formatTanggalPanjang(sesi.waktu_mulai)}
+        <p className="mt-1 text-xs text-slate-500">
+          {formatTanggalPanjang(tanggalSesi(sesi.tanggal_pelaksanaan))} · {sesi.tes.nama}
         </p>
         <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-500">
           <UsersIcon className="h-3.5 w-3.5" />
@@ -327,9 +321,7 @@ function ParticipantsCard({
         empty={
           rows.length > 0
             ? "Tidak ada siswa yang cocok dengan filter."
-            : sesi.status === "menunggu"
-              ? "Sesi belum dibuka. Orang tua/wali bisa bergabung setelah sesi aktif."
-              : "Belum ada orang tua/wali yang bergabung."
+            : "Belum ada orang tua/wali yang bergabung."
         }
       />
       {filtered.length > 0 && <Pagination {...pager} unit="siswa" onChange={pager.setPage} />}

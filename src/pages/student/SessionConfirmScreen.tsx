@@ -1,6 +1,6 @@
 import { CardHeading, ReadonlyField, SessionActions, SessionCard } from "../../components/layout/SessionShell";
 import type { SesiPublik } from "../../lib/publicApi";
-import { formatWaktu } from "../../lib/school";
+import { formatTanggalPanjang, tanggalSesi } from "../../lib/school";
 
 interface Props {
   sesi: SesiPublik;
@@ -19,7 +19,7 @@ export default function SessionConfirmScreen({ sesi, onBack, onConfirm }: Props)
         <ReadonlyField label="Nama Sekolah" value={sesi.sekolah.nama} />
         <ReadonlyField label="NPSN" value={sesi.sekolah.npsn} />
         <ReadonlyField label="Nama Sesi" value={sesi.nama} />
-        <ReadonlyField label="Sesi Dibuka Sampai" value={formatWaktu(sesi.waktu_selesai)} />
+        <ReadonlyField label="Tanggal Sesi" value={formatTanggalPanjang(tanggalSesi(sesi.tanggal_pelaksanaan))} />
       </div>
       <SessionActions onBack={onBack} onSubmit={onConfirm} submitLabel="Ya, Data Sudah Benar" />
     </SessionCard>

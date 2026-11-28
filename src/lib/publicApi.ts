@@ -16,8 +16,10 @@ export interface SesiPublik {
   id: number;
   kode: string;
   nama: string;
-  waktu_mulai: string;
-  waktu_selesai: string;
+  status: "aktif";
+  tes_skrining_id: number;
+  /** ISO; hanya bagian tanggalnya yang bermakna. */
+  tanggal_pelaksanaan: string;
   sekolah: { id: number; nama: string; npsn: string; alamat: string | null; kontak_telepon: string | null };
 }
 

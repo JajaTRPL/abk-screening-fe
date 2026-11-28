@@ -50,6 +50,15 @@ export function formatTanggalPanjang(d: Date | string) {
   return LONG_DATE.format(new Date(d));
 }
 
+/**
+ * Tanggal pelaksanaan sesi ("YYYY-MM-DD" atau ISO) sebagai tanggal lokal, supaya tidak
+ * bergeser sehari di zona waktu perangkat yang berbeda.
+ */
+export function tanggalSesi(s: string): Date {
+  const [y, m, d] = s.slice(0, 10).split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+
 /** "24 Nov 2026, 07.00" dari Date atau string ISO (zona waktu perangkat). */
 export function formatWaktu(d: Date | string) {
   return DATE_TIME.format(new Date(d));
