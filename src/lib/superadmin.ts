@@ -3,6 +3,9 @@
 export interface SchoolAccount {
   id: number;
   nama: string;
+  npsn: string;
+  /** Alamat gabungan (lihat lib/wilayah.ts). */
+  alamat: string | null;
   email: string;
   aktif: boolean;
   totalSesi: number;

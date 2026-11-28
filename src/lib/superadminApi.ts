@@ -42,6 +42,7 @@ interface SekolahDto {
   nama: string;
   email: string;
   username: string | null;
+  alamat: string | null;
   aktif: boolean;
   total_sesi: number;
   created_at: string;
@@ -51,6 +52,8 @@ function toSchool(s: SekolahDto): SchoolAccount {
   return {
     id: s.id,
     nama: s.nama,
+    npsn: s.npsn ?? "",
+    alamat: s.alamat,
     email: s.email,
     aktif: s.aktif,
     totalSesi: s.total_sesi,
@@ -74,6 +77,8 @@ export async function fetchSchools(token: string, q: SchoolQuery, signal?: Abort
 
 export interface SchoolInput {
   nama: string;
+  npsn: string;
+  alamat: string;
   email: string;
   /** Wajib saat tambah; saat edit kosong = password lama dipertahankan. */
   password?: string;
@@ -89,4 +94,21 @@ export async function updateSchool(token: string, id: number, input: SchoolInput
   const body = { ...input, password: input.password || undefined };
   const { data } = await api<SekolahDto>(token, `/super-admin/sekolah/${id}`, { method: "PUT", body });
   return toSchool(data);
+}
+
+export async function fetchSchool(token: string, id: number, signal?: AbortSignal) {
+  const { data } = await api<SekolahDto>(token, `/super-admin/sekolah/${id}`, { signal });
+  return toSchool(data);
+}
+
+/** Hapus permanen; backend menolak (409) sekolah yang sudah memiliki sesi skrining. */
+export async function deleteSchool(token: string, id: number) {
+  const { message } = await api(token, `/super-admin/sekolah/${id}`, { method: "DELETE" });
+  return message;
+}
+
+/** Aktifkan/nonaktifkan sekolah saja (field lain tidak berubah). */
+export async function setSchoolActive(token: string, id: number, aktif: boolean) {
+  const { data, message } = await api<SekolahDto>(token, `/super-admin/sekolah/${id}`, { method: "PATCH", body: { aktif } });
+  return { school: toSchool(data), message };
 }
