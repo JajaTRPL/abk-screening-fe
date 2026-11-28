@@ -1,32 +1,51 @@
-import { useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import StatCard from "../../../components/school/StatCard";
 import ErrorBanner from "../../../components/ui/ErrorBanner";
 import { Card } from "../../../components/ui/Form";
-import { ArrowRightIcon, FolderIcon, UsersIcon } from "../../../components/ui/Icons";
+import DataTable, { LinkButton, type Column } from "../../../components/ui/DataTable";
+import { ArrowRightIcon, FolderIcon, PlusIcon, SearchIcon, UsersIcon } from "../../../components/ui/Icons";
 import { ConfirmDialog } from "../../../components/ui/Modal";
 import PageHeader from "../../../components/ui/PageHeader";
-import { ApiError } from "../../../lib/auth";
 import { errorMessage } from "../../../lib/api";
-import { createSiswa, deleteKelas, fetchKelas, type JenisKelamin, type KelasDto } from "../../../lib/schoolApi";
+import Pagination from "../../../components/ui/Pagination";
+import { JENIS_KELAMIN, deleteKelas, fetchKelas, fetchSiswa, type KelasDto, type SiswaDto } from "../../../lib/schoolApi";
+import { serverPager } from "../../../lib/serverPager";
 import { useApi } from "../../../lib/useApi";
-import { KelasFormModal, SiswaFormModal } from "./StudentForms";
+import { KelasFormModal } from "./StudentForms";
 
 interface Props {
   token: string;
+  /** Pesan sukses dari halaman sebelumnya, mis. setelah menambah siswa. */
+  initialNotice?: string;
   onOpenClass: (kelas: KelasDto) => void;
+  onOpenStudent: (siswa: SiswaDto) => void;
+  onAddStudent: (kelasList: KelasDto[]) => void;
+  onImport: () => void;
 }
 
 type Notice = { ok: boolean; text: string } | null;
 
-export default function StudentsScreen({ token, onOpenClass }: Props) {
+const btnPrimary = "rounded-lg bg-[#3159DB] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#2849b8]";
+
+export default function StudentsScreen({ token, initialNotice, onOpenClass, onOpenStudent, onAddStudent, onImport }: Props) {
   const { data, loading, error, reload } = useApi((signal) => fetchKelas(token, signal), [token]);
-  const [addingSiswa, setAddingSiswa] = useState(false);
   const [editingKelas, setEditingKelas] = useState<KelasDto | "new" | null>(null);
   const [deletingKelas, setDeletingKelas] = useState<KelasDto | null>(null);
-  const [notice, setNotice] = useState<Notice>(null);
+  const [notice, setNotice] = useState<Notice>(initialNotice ? { ok: true, text: initialNotice } : null);
 
   const kelas = data ?? [];
   const totalSiswa = kelas.reduce((n, k) => n + k.jumlah_siswa, 0);
+  const kosong = !!data && totalSiswa === 0;
+
+  /** Siswa butuh kelas; bila belum ada kelas, buka form kelas dulu. */
+  function tambahSiswa() {
+    if (kelas.length === 0) {
+      setNotice({ ok: false, text: "Belum ada kelas. Tambahkan kelas terlebih dahulu sebelum menambah siswa." });
+      setEditingKelas("new");
+      return;
+    }
+    onAddStudent(kelas);
+  }
 
   async function hapusKelas(k: KelasDto) {
     setDeletingKelas(null);
@@ -39,103 +58,104 @@ export default function StudentsScreen({ token, onOpenClass }: Props) {
     }
   }
 
+  const importButton = (
+    <button onClick={onImport} className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-50">
+      Impor Excel
+    </button>
+  );
+
   return (
     <>
       <PageHeader
         title="Kelola Siswa"
-        subtitle="Kelola kelas dan data siswa yang terdaftar di sekolah."
+        subtitle="Kelola data siswa yang terdaftar di sekolah."
         action={
-          <div className="flex flex-wrap gap-4">
-            <ImportButton
-              token={token}
-              kelas={kelas}
-              onResult={(n) => {
-                setNotice(n);
-                reload();
-              }}
-            />
-            <button
-              onClick={() => setEditingKelas("new")}
-              className="rounded-lg border border-brand-300 bg-white px-7 py-3 font-semibold text-brand-600 transition hover:bg-brand-50"
-            >
-              Tambah Kelas
-            </button>
-            <button
-              onClick={() => setAddingSiswa(true)}
-              className="rounded-lg bg-brand-500 px-7 py-3 font-semibold text-white transition hover:bg-brand-600"
-            >
-              Tambah Siswa
-            </button>
-          </div>
+          !kosong && (
+            <div className="flex flex-wrap gap-2">
+              {importButton}
+              <button onClick={tambahSiswa} className={`inline-flex items-center gap-1.5 ${btnPrimary}`}>
+                <PlusIcon className="h-4 w-4" />
+                Tambah Siswa
+              </button>
+            </div>
+          )
         }
       />
 
       {notice && (
-        <p className={`mt-6 whitespace-pre-line rounded-lg px-4 py-3 text-sm ${notice.ok ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>
+        <p className={`mt-4 whitespace-pre-line rounded-lg px-4 py-3 text-sm ${notice.ok ? "bg-emerald-50 text-emerald-800" : "bg-orange-50 text-orange-800"}`}>
           {notice.text}
         </p>
       )}
-      {error && <ErrorBanner message={error} onRetry={reload} className="mt-6" />}
+      {error && <ErrorBanner message={error} onRetry={reload} className="mt-4" />}
 
-      <div className="mt-10 grid gap-6 sm:grid-cols-2">
-        <StatCard value={data ? totalSiswa : "–"} label="Total Siswa" caption="Siswa yang terdaftar di sekolah" tone="text-brand-500" icon={<UsersIcon className="h-7 w-7 text-brand-500" />} />
-        <StatCard value={data ? kelas.length : "–"} label="Total Kelas" caption="Kelas yang terdaftar di sekolah" tone="text-emerald-600" icon={<FolderIcon className="h-7 w-7 text-emerald-600" />} />
+      <div className="mt-6 grid gap-4 sm:grid-cols-2">
+        <StatCard value={data ? totalSiswa : "–"} label="Total Siswa" caption="Siswa yang terdaftar di sekolah" tone="text-[#3159DB]" icon={<UsersIcon className="h-5 w-5 text-[#3159DB]" />} />
+        <StatCard value={data ? kelas.length : "–"} label="Total Kelas" caption="Kelas dengan siswa terdaftar" tone="text-emerald-600" icon={<FolderIcon className="h-5 w-5 text-emerald-600" />} />
       </div>
 
-      <Card className="mt-10 p-4 sm:p-7">
-        <h2 className="text-xl font-bold text-slate-900">Daftar Kelas</h2>
-        {kelas.length === 0 ? (
-          <p className="py-10 text-center text-sm text-slate-400">
-            {loading ? "Memuat kelas..." : "Belum ada kelas. Tambahkan kelas terlebih dahulu, lalu tambahkan siswa."}
-          </p>
-        ) : (
-          <ul className="mt-6 space-y-5">
-            {kelas.map((k) => (
-              <li key={k.id} className="flex items-stretch gap-3">
-                <button
-                  onClick={() => onOpenClass(k)}
-                  className="flex min-w-0 flex-1 items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50 px-6 py-6 text-left transition hover:border-brand-300 hover:bg-brand-50/50"
-                >
-                  <span className="min-w-0">
-                    <span className="block text-lg font-bold text-slate-900">Kelas {k.nama}</span>
-                    <span className="mt-1 block text-slate-500">
-                      {k.jumlah_siswa} siswa · TA {k.tahun_ajaran}
-                    </span>
-                  </span>
-                  <ArrowRightIcon className="h-5 w-5 shrink-0 text-brand-500" />
-                </button>
-                <div className="flex flex-col justify-center gap-2">
-                  <button onClick={() => setEditingKelas(k)} className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-50">
-                    Ubah
-                  </button>
-                  <button
-                    onClick={() => setDeletingKelas(k)}
-                    disabled={k.jumlah_siswa > 0}
-                    title={k.jumlah_siswa > 0 ? "Kelas yang masih memiliki siswa tidak dapat dihapus" : undefined}
-                    className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-red-600 hover:bg-red-50 disabled:cursor-not-allowed disabled:text-slate-300 disabled:hover:bg-transparent"
-                  >
-                    Hapus
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
-
-      {addingSiswa && (
-        <SiswaFormModal
-          token={token}
-          siswa={null}
-          kelasList={kelas}
-          onClose={() => setAddingSiswa(false)}
-          onSaved={(_, message) => {
-            setAddingSiswa(false);
-            setNotice({ ok: true, text: message });
-            reload();
-          }}
-        />
+      {kosong && (
+        <Card className="mt-4 flex flex-col items-center px-6 py-14 text-center">
+          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#EAF0FE] text-[#3159DB]">
+            <UsersIcon className="h-5 w-5" />
+          </span>
+          <h2 className="mt-4 text-sm font-bold text-slate-900">Belum Ada Data Siswa</h2>
+          <p className="mt-1 max-w-sm text-xs text-slate-500">Tambahkan siswa secara manual atau daftarkan siswa melalui file Excel.</p>
+          <div className="mt-5 flex flex-wrap justify-center gap-2">
+            {importButton}
+            <button onClick={tambahSiswa} className={btnPrimary}>
+              Tambah Siswa
+            </button>
+          </div>
+        </Card>
       )}
+
+      {!kosong && <StudentSearch token={token} onOpenStudent={onOpenStudent} />}
+
+      {(!kosong || kelas.length > 0) && (
+        <Card className="mt-4 p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-sm font-bold text-slate-900">Daftar Kelas</h2>
+            <button onClick={() => setEditingKelas("new")} className="inline-flex items-center gap-1 text-xs font-semibold text-[#3159DB] hover:underline">
+              <PlusIcon className="h-3.5 w-3.5" />
+              Tambah Kelas
+            </button>
+          </div>
+          {kelas.length === 0 ? (
+            <p className="py-10 text-center text-sm text-slate-400">{loading ? "Memuat kelas..." : "Belum ada kelas."}</p>
+          ) : (
+            <ul className="mt-4 space-y-3">
+              {kelas.map((k) => (
+                <li key={k.id} className="group relative rounded-xl bg-slate-50 transition hover:bg-[#EAF0FE]/60">
+                  <button onClick={() => onOpenClass(k)} className="flex w-full items-center justify-between gap-4 px-4 py-4 text-left">
+                    <span className="min-w-0">
+                      <span className="block text-sm font-bold text-slate-900">Kelas {k.nama}</span>
+                      <span className="mt-0.5 block text-xs text-slate-500">
+                        {k.jumlah_siswa} siswa · TA {k.tahun_ajaran}
+                      </span>
+                    </span>
+                    <ArrowRightIcon className="h-4 w-4 shrink-0 text-[#3159DB]" />
+                  </button>
+                  <span className="absolute top-1/2 right-11 flex -translate-y-1/2 gap-1 text-xs opacity-100 transition sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
+                    <button onClick={() => setEditingKelas(k)} className="rounded px-2 py-1 font-medium text-slate-500 hover:bg-white hover:text-slate-800">
+                      Ubah
+                    </button>
+                    <button
+                      onClick={() => setDeletingKelas(k)}
+                      disabled={k.jumlah_siswa > 0}
+                      title={k.jumlah_siswa > 0 ? "Kelas yang masih memiliki siswa tidak dapat dihapus" : undefined}
+                      className="rounded px-2 py-1 font-medium text-red-600 hover:bg-white disabled:cursor-not-allowed disabled:text-slate-300 disabled:hover:bg-transparent"
+                    >
+                      Hapus
+                    </button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      )}
+
       {editingKelas && (
         <KelasFormModal
           token={token}
@@ -161,93 +181,67 @@ export default function StudentsScreen({ token, onOpenClass }: Props) {
   );
 }
 
-/** "2017-03-14" atau "14/03/2017" → "2017-03-14"; selain itu null. */
-function parseTanggal(v: string): string | null {
-  const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
-  if (iso) return iso[0];
-  const dmy = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(v);
-  if (dmy) return `${dmy[3]}-${dmy[2].padStart(2, "0")}-${dmy[1].padStart(2, "0")}`;
-  return null;
-}
+/** Pencarian siswa lintas kelas; hasilnya tampil di bawah kotak cari. */
+function StudentSearch({ token, onOpenStudent }: { token: string; onOpenStudent: (s: SiswaDto) => void }) {
+  const [query, setQuery] = useState("");
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
 
-/**
- * Impor dari file CSV (Excel → Simpan Sebagai → CSV) dengan kolom
- * Nama, NISN, Kelas, Jenis Kelamin (L/P), Tanggal Lahir (YYYY-MM-DD atau DD/MM/YYYY).
- * Baris judul otomatis dilewati. Kelas harus sudah dibuat; dicocokkan berdasarkan nama kelas.
- */
-function ImportButton({ token, kelas, onResult }: { token: string; kelas: KelasDto[]; onResult: (n: Notice) => void }) {
-  const input = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setSearch(query.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [query]);
 
-  async function handle(file: File) {
-    const text = await file.text();
-    const rows = text
-      .split(/\r?\n/)
-      .map((line) => line.split(/[;,\t]/).map((v) => v.trim().replace(/^"|"$/g, "")))
-      .filter((r) => r.length >= 5 && /^\d{10}$/.test(r[1]));
-    if (rows.length === 0) {
-      onResult({ ok: false, text: "Tidak ada baris yang valid. Gunakan kolom: Nama, NISN (10 digit), Kelas, Jenis Kelamin (L/P), Tanggal Lahir." });
-      return;
-    }
+  const { data, loading } = useApi(
+    async (signal) => (search ? fetchSiswa(token, { search, page, limit: 10 }, signal) : null),
+    [token, search, page],
+  );
+  const rows = data?.items ?? [];
 
-    // Nama kelas yang sama di beberapa tahun ajaran: pakai tahun ajaran terbaru.
-    const byNama = new Map<string, KelasDto>();
-    for (const k of [...kelas].sort((a, b) => a.tahun_ajaran.localeCompare(b.tahun_ajaran))) {
-      byNama.set(k.nama.toUpperCase(), k);
-    }
-
-    setBusy(true);
-    let added = 0;
-    const gagal: string[] = [];
-    for (const [nama, nisn, kelasNama, jk, tgl] of rows) {
-      const k = byNama.get(kelasNama.toUpperCase().replace(/^KELAS\s*/, ""));
-      const tanggal = parseTanggal(tgl);
-      if (!k) {
-        gagal.push(`${nama}: kelas "${kelasNama}" belum dibuat`);
-        continue;
-      }
-      if (!tanggal) {
-        gagal.push(`${nama}: tanggal lahir "${tgl}" tidak dikenali`);
-        continue;
-      }
-      try {
-        const jenis: JenisKelamin = /^p/i.test(jk) ? "P" : "L";
-        await createSiswa(token, { nama, nisn, kelas_id: k.id, jenis_kelamin: jenis, tanggal_lahir: tanggal });
-        added++;
-      } catch (err) {
-        gagal.push(`${nama}: ${err instanceof ApiError ? err.message : errorMessage(err)}`);
-      }
-    }
-    setBusy(false);
-
-    const detail = gagal.slice(0, 5).join("\n");
-    const lebih = gagal.length > 5 ? `\n…dan ${gagal.length - 5} baris lain.` : "";
-    onResult({
-      ok: added > 0,
-      text: `${added} siswa berhasil diimpor${gagal.length ? `, ${gagal.length} dilewati:\n${detail}${lebih}` : "."}`,
-    });
-  }
+  const columns: Column<SiswaDto>[] = [
+    {
+      key: "nama",
+      header: "Nama Lengkap",
+      card: "title",
+      cell: (c) => (
+        <button onClick={() => onOpenStudent(c)} className="text-left font-semibold text-[#3159DB] hover:underline">
+          {c.nama}
+        </button>
+      ),
+    },
+    { key: "nisn", header: "NISN", cell: (c) => <span className="text-slate-600">{c.nisn}</span> },
+    { key: "kelas", header: "Kelas", cell: (c) => <span className="text-slate-600">{c.kelas.nama}</span> },
+    { key: "jk", header: "Jenis Kelamin", cell: (c) => <span className="text-slate-600">{JENIS_KELAMIN[c.jenis_kelamin]}</span> },
+    {
+      key: "aksi",
+      header: "Aksi",
+      card: "actions",
+      className: "text-right whitespace-nowrap",
+      cell: (c) => <LinkButton onClick={() => onOpenStudent(c)}>Lihat Detail</LinkButton>,
+    },
+  ];
 
   return (
-    <>
-      <button
-        onClick={() => input.current?.click()}
-        disabled={busy}
-        className="rounded-lg border border-slate-200 bg-white px-7 py-3 font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-60"
-      >
-        {busy ? "Mengimpor..." : "Impor Excel"}
-      </button>
-      <input
-        ref={input}
-        type="file"
-        accept=".csv,text/csv"
-        className="hidden"
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          if (file) void handle(file);
-          e.target.value = "";
-        }}
-      />
-    </>
+    <Card className="mt-4 p-4">
+      <label className="flex max-w-sm items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm">
+        <SearchIcon className="h-4 w-4 shrink-0 text-slate-400" />
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Cari nama siswa atau NISN..."
+          aria-label="Cari siswa"
+          className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-slate-400"
+        />
+      </label>
+      {search && (
+        <div className="mt-4">
+          <DataTable rows={rows} columns={columns} rowKey={(c) => String(c.id)} empty={loading ? "Mencari siswa..." : "Tidak ada siswa yang cocok."} />
+          {rows.length > 0 && <Pagination {...serverPager(data?.pagination, rows.length)} unit="siswa" onChange={setPage} />}
+        </div>
+      )}
+    </Card>
   );
 }

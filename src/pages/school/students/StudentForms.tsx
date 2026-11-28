@@ -1,11 +1,16 @@
 import { useState } from "react";
-import { Field, inputClass } from "../../../components/ui/Form";
-import Modal from "../../../components/ui/Modal";
+import { Card, Field, inputClass } from "../../../components/ui/Form";
+import { ArrowLeftIcon } from "../../../components/ui/Icons";
+import PageHeader from "../../../components/ui/PageHeader";
+import { useApi } from "../../../lib/useApi";
+import Modal, { ConfirmDialog } from "../../../components/ui/Modal";
 import { errorMessage } from "../../../lib/api";
 import {
   JENIS_KELAMIN,
   createKelas,
   createSiswa,
+  deleteSiswa,
+  fetchKelas,
   tahunAjaranSekarang,
   updateKelas,
   updateSiswa,
@@ -105,27 +110,46 @@ export function KelasFormModal({
   );
 }
 
-/** Tambah (siswa = null) atau ubah data siswa. */
-export function SiswaFormModal({
+const pageInput =
+  "w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#3159DB] focus:ring-4 focus:ring-[#3159DB]/15";
+
+/** Halaman tambah (siswa = null) atau ubah data siswa. */
+export function StudentFormScreen({
   token,
   siswa,
-  kelasList,
+  kelasList: initialKelas,
   defaultKelasId,
-  onClose,
+  backLabel,
+  onBack,
   onSaved,
+  onDeleted,
 }: {
   token: string;
   siswa: SiswaDto | null;
+  /** Daftar kelas yang sudah dimuat halaman sebelumnya; dimuat ulang di sini agar selalu lengkap. */
   kelasList: KelasDto[];
   defaultKelasId?: number;
-  onClose: () => void;
+  /** Teks tautan kembali, mis. "Kembali ke Kelas 5A". */
+  backLabel: string;
+  onBack: () => void;
   onSaved: (s: SiswaDto, message: string) => void;
+  /** Dipanggil setelah siswa dihapus (hanya mode ubah). */
+  onDeleted?: (message: string) => void;
 }) {
+  const kelasReq = useApi((signal) => fetchKelas(token, signal), [token]);
+  /** Kelas yang baru dibuat dari form ini, ditambahkan sebelum daftar dimuat ulang. */
+  const [kelasTambahan, setKelasTambahan] = useState<KelasDto[]>([]);
+  const kelasList = [
+    ...(kelasReq.data ?? initialKelas),
+    ...kelasTambahan.filter((k) => !(kelasReq.data ?? initialKelas).some((x) => x.id === k.id)),
+  ];
+  const [kelasBaruOpen, setKelasBaruOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [nama, setNama] = useState(siswa?.nama ?? "");
   const [nisn, setNisn] = useState(siswa?.nisn ?? "");
   const [tanggalLahir, setTanggalLahir] = useState(siswa?.tanggal_lahir ?? "");
-  const [jk, setJk] = useState<JenisKelamin>(siswa?.jenis_kelamin ?? "L");
-  const [kelasId, setKelasId] = useState<number | "">(siswa?.kelas.id ?? defaultKelasId ?? kelasList[0]?.id ?? "");
+  const [jk, setJk] = useState<JenisKelamin | "">(siswa?.jenis_kelamin ?? "");
+  const [kelasId, setKelasId] = useState<number | "">(siswa?.kelas.id ?? defaultKelasId ?? "");
   const [touched, setTouched] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -139,18 +163,18 @@ export function SiswaFormModal({
           : null,
     nisn: !/^\d{10}$/.test(nisn) ? "NISN harus terdiri dari 10 digit angka." : null,
     tanggalLahir: !tanggalLahir
-      ? "Tanggal lahir harus berformat YYYY-MM-DD dan merupakan tanggal yang valid."
+      ? "Tanggal lahir wajib diisi."
       : tanggalLahir > new Date().toISOString().slice(0, 10)
         ? "Tanggal lahir tidak boleh di masa depan."
         : null,
-    // Tidak ada padanan di backend: kelas belum dibuat sama sekali.
-    kelas: kelasId === "" ? "Kelas tidak ditemukan. Tambahkan kelas terlebih dahulu." : null,
+    kelas: kelasId === "" ? (kelasList.length === 0 ? "Belum ada kelas. Tambahkan kelas terlebih dahulu." : "Pilih kelas siswa.") : null,
+    jk: jk === "" ? "Pilih jenis kelamin." : null,
   };
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setTouched(true);
-    if (errors.nama || errors.nisn || errors.tanggalLahir || kelasId === "") return;
+    if (Object.values(errors).some(Boolean) || kelasId === "" || jk === "") return;
     setSaving(true);
     setError(null);
     try {
@@ -163,53 +187,93 @@ export function SiswaFormModal({
     }
   }
 
+  const err = (k: keyof typeof errors) => (touched ? errors[k] : null);
+
   return (
-    <Modal
-      title={siswa ? "Ubah Data Siswa" : "Tambah Siswa"}
-      description="Siswa yang terdaftar dapat dipilih orang tua/wali saat skrining."
-      onClose={onClose}
-    >
-      <form onSubmit={submit} noValidate className="space-y-4">
-        <Field label="Nama Lengkap" htmlFor="stu-nama" required error={touched ? errors.nama : null}>
-          <input id="stu-nama" value={nama} maxLength={150} onChange={(e) => setNama(e.target.value)} className={inputClass} />
+    <form onSubmit={submit} noValidate>
+      <button type="button" onClick={onBack} className="mb-4 inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-800">
+        <ArrowLeftIcon className="h-3.5 w-3.5" />
+        {backLabel}
+      </button>
+      <PageHeader
+        title={siswa ? "Edit Data Siswa" : "Tambah Siswa"}
+        subtitle={siswa ? "Perbarui data siswa yang terdaftar di sekolah Anda." : "Lengkapi data siswa yang terdaftar di sekolah Anda."}
+      />
+
+      <Card className="mt-6 max-w-xl space-y-5 p-5 sm:p-6">
+        <div>
+          <h2 className="text-sm font-bold text-slate-900">Data Siswa</h2>
+          <p className="mt-0.5 text-xs text-slate-400">Semua field bertanda * wajib diisi.</p>
+        </div>
+
+        <Field label="Nama Lengkap" htmlFor="stu-nama" required error={err("nama")}>
+          <input id="stu-nama" value={nama} maxLength={150} onChange={(e) => setNama(e.target.value)} placeholder="Masukkan nama lengkap siswa" className={pageInput} />
         </Field>
-        <Field label="NISN" htmlFor="stu-nisn" required error={touched ? errors.nisn : null}>
+        <Field label="NISN" htmlFor="stu-nisn" required error={err("nisn")} hint="NISN terdiri dari 10 digit, termasuk nol di awal. Contoh: 0061234567.">
           <input
             id="stu-nisn"
             value={nisn}
             inputMode="numeric"
             maxLength={10}
             onChange={(e) => setNisn(e.target.value.replace(/\D/g, ""))}
-            className={inputClass}
+            placeholder="Masukkan NISN 10 digit"
+            className={pageInput}
           />
         </Field>
-        <Field label="Tanggal Lahir" htmlFor="stu-tgl" required error={touched ? errors.tanggalLahir : null}>
+        <Field label="Tanggal Lahir" htmlFor="stu-tgl" required error={err("tanggalLahir")}>
           <input
             id="stu-tgl"
             type="date"
             value={tanggalLahir}
             max={new Date().toISOString().slice(0, 10)}
             onChange={(e) => setTanggalLahir(e.target.value)}
-            className={inputClass}
+            className={pageInput}
           />
         </Field>
-        <Field label="Kelas" htmlFor="stu-kelas" required error={touched ? errors.kelas : null}>
+        <Field
+          label="Kelas"
+          htmlFor="stu-kelas"
+          required
+          error={kelasBaruOpen ? null : err("kelas")}
+          hint={kelasBaruOpen ? undefined : "Pilih kelas yang sudah ada, atau pilih + Tambah Kelas Baru."}
+        >
           <select
             id="stu-kelas"
-            value={kelasId}
-            onChange={(e) => setKelasId(e.target.value ? Number(e.target.value) : "")}
-            className={inputClass}
+            value={kelasBaruOpen ? "baru" : kelasId}
+            onChange={(e) => {
+              if (e.target.value === "baru") {
+                setKelasBaruOpen(true);
+                return;
+              }
+              setKelasBaruOpen(false);
+              setKelasId(e.target.value ? Number(e.target.value) : "");
+            }}
+            className={pageInput}
           >
-            {kelasList.length === 0 && <option value="">Belum ada kelas</option>}
+            <option value="">{kelasList.length === 0 ? "Belum ada kelas" : "Pilih kelas"}</option>
             {kelasList.map((k) => (
               <option key={k.id} value={k.id}>
                 {k.nama} ({k.tahun_ajaran})
               </option>
             ))}
+            <option value="baru">+ Tambah Kelas Baru</option>
           </select>
+          {kelasBaruOpen && (
+            <KelasBaruInline
+              token={token}
+              onCancel={() => setKelasBaruOpen(false)}
+              onCreated={(k) => {
+                setKelasTambahan((prev) => [...prev, k]);
+                setKelasId(k.id);
+                setKelasBaruOpen(false);
+                kelasReq.reload();
+              }}
+            />
+          )}
         </Field>
-        <Field label="Jenis Kelamin" htmlFor="stu-jk">
-          <select id="stu-jk" value={jk} onChange={(e) => setJk(e.target.value as JenisKelamin)} className={inputClass}>
+        <Field label="Jenis Kelamin" htmlFor="stu-jk" required error={err("jk")} hint="Pilih Laki-laki atau Perempuan.">
+          <select id="stu-jk" value={jk} onChange={(e) => setJk(e.target.value as JenisKelamin | "")} className={pageInput}>
+            <option value="">Pilih jenis kelamin</option>
             {(Object.keys(JENIS_KELAMIN) as JenisKelamin[]).map((k) => (
               <option key={k} value={k}>
                 {JENIS_KELAMIN[k]}
@@ -218,8 +282,106 @@ export function SiswaFormModal({
           </select>
         </Field>
         {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-        <FormButtons onClose={onClose} saving={saving} />
-      </form>
-    </Modal>
+      </Card>
+
+      <div className="mt-6 flex gap-3">
+        <button type="button" onClick={onBack} className="rounded-lg border border-slate-200 bg-white px-5 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-50">
+          Batal
+        </button>
+        <button
+          type="submit"
+          disabled={saving}
+          className="rounded-lg bg-[#3159DB] px-5 py-2 text-sm font-semibold text-white transition hover:bg-[#2849b8] disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {saving ? "Menyimpan..." : siswa ? "Simpan Perubahan" : "Simpan Siswa"}
+        </button>
+        {siswa && onDeleted && (
+          <button type="button" onClick={() => setConfirmDelete(true)} className="ml-auto rounded-lg px-3 py-2 text-sm font-semibold text-red-600 transition hover:bg-red-50 sm:mr-0">
+            Hapus Siswa
+          </button>
+        )}
+      </div>
+
+      {confirmDelete && siswa && onDeleted && (
+        <ConfirmDialog
+          title={`Hapus ${siswa.nama}?`}
+          message="Siswa yang sudah pernah mengikuti skrining tidak dapat dihapus."
+          confirmLabel="Ya, Hapus"
+          onCancel={() => setConfirmDelete(false)}
+          onConfirm={async () => {
+            setConfirmDelete(false);
+            setError(null);
+            try {
+              const res = await deleteSiswa(token, siswa.id);
+              onDeleted(res.message);
+            } catch (e) {
+              setError(errorMessage(e));
+            }
+          }}
+        />
+      )}
+    </form>
+  );
+}
+
+/** Panel kecil di bawah pilihan kelas untuk membuat kelas baru tanpa meninggalkan form siswa. */
+function KelasBaruInline({ token, onCancel, onCreated }: { token: string; onCancel: () => void; onCreated: (k: KelasDto) => void }) {
+  const [nama, setNama] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const key = nama.trim().replace(/^kelas\s*/i, "").replace(/\s+/g, "").toUpperCase();
+  const tingkat = /^([1-6])(?!\d)/.exec(key)?.[1];
+
+  async function tambah() {
+    if (!key) return setError("Nama kelas wajib diisi.");
+    if (key.length > 20) return setError("Nama kelas maksimal 20 karakter.");
+    if (!tingkat) return setError("Nama kelas diawali tingkat 1–6, contoh: 6B.");
+    setSaving(true);
+    setError(null);
+    try {
+      const res = await createKelas(token, { nama: key, tingkat: Number(tingkat), tahun_ajaran: tahunAjaranSekarang() });
+      onCreated(res.data);
+    } catch (e) {
+      setError(errorMessage(e));
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="mt-2 rounded-xl border border-slate-100 bg-slate-50 p-3">
+      <label htmlFor="kls-baru" className="block text-xs font-medium text-slate-700">
+        Nama Kelas Baru
+      </label>
+      <input
+        id="kls-baru"
+        autoFocus
+        value={nama}
+        maxLength={20}
+        onChange={(e) => {
+          setNama(e.target.value);
+          setError(null);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            void tambah();
+          }
+        }}
+        placeholder="Contoh: 6B"
+        className={`${pageInput} mt-1.5`}
+      />
+      {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
+      <div className="mt-2 flex gap-2">
+        <button type="button" onClick={() => void tambah()} disabled={saving} className="rounded-lg bg-[#3159DB] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#2849b8] disabled:opacity-60">
+          {saving ? "Menambahkan..." : "Tambahkan Kelas"}
+        </button>
+        <button type="button" onClick={onCancel} className="rounded-lg px-3 py-1.5 text-xs font-medium text-slate-500 hover:bg-white">
+          Batal
+        </button>
+      </div>
+      <p className="mt-2 text-[11px] text-slate-400">
+        Kelas dibuat untuk tahun ajaran {tahunAjaranSekarang()} dan langsung dipilih. Data siswa belum tersimpan sampai Anda menekan Simpan Siswa.
+      </p>
+    </div>
   );
 }

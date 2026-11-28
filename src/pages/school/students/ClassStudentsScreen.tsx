@@ -2,33 +2,33 @@ import { useEffect, useState } from "react";
 import DataTable, { LinkButton, type Column } from "../../../components/ui/DataTable";
 import ErrorBanner from "../../../components/ui/ErrorBanner";
 import { Card } from "../../../components/ui/Form";
-import { SearchIcon } from "../../../components/ui/Icons";
-import { ConfirmDialog } from "../../../components/ui/Modal";
+import { ArrowLeftIcon, SearchIcon } from "../../../components/ui/Icons";
 import PageHeader from "../../../components/ui/PageHeader";
 import Pagination from "../../../components/ui/Pagination";
-import { errorMessage } from "../../../lib/api";
-import { formatTanggalPanjang } from "../../../lib/school";
-import { JENIS_KELAMIN, deleteSiswa, fetchKelas, fetchSiswa, type SiswaDto } from "../../../lib/schoolApi";
+import { JENIS_KELAMIN, fetchKelas, fetchSiswa, type KelasDto, type SiswaDto } from "../../../lib/schoolApi";
 import { serverPager } from "../../../lib/serverPager";
 import { useApi } from "../../../lib/useApi";
-import { SiswaFormModal } from "./StudentForms";
 
 interface Props {
   token: string;
   kelasId: number;
   kelasNama: string;
+  /** Pesan sukses dari halaman sebelumnya, mis. setelah mengubah siswa. */
+  initialNotice?: string;
   onBack: () => void;
+  onImport: () => void;
+  onOpenStudent: (siswa: SiswaDto) => void;
+  onAddStudent: (kelasList: KelasDto[]) => void;
+  onEditStudent: (siswa: SiswaDto, kelasList: KelasDto[]) => void;
 }
 
-const PER_PAGE = 20;
+const PER_PAGE = 10;
 
-export default function ClassStudentsScreen({ token, kelasId, kelasNama, onBack }: Props) {
+export default function ClassStudentsScreen({ token, kelasId, kelasNama, initialNotice, onBack, onImport, onOpenStudent, onAddStudent, onEditStudent }: Props) {
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const [editing, setEditing] = useState<SiswaDto | "new" | null>(null);
-  const [deleting, setDeleting] = useState<SiswaDto | null>(null);
-  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const notice = initialNotice;
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -42,119 +42,84 @@ export default function ClassStudentsScreen({ token, kelasId, kelasNama, onBack 
     (signal) => fetchSiswa(token, { kelas_id: kelasId, page, limit: PER_PAGE, search }, signal),
     [token, kelasId, page, search],
   );
-  // Daftar kelas untuk pilihan pindah kelas di form ubah.
+  // Daftar kelas untuk pilihan kelas di form tambah/ubah.
   const kelasReq = useApi((signal) => fetchKelas(token, signal), [token]);
 
   const rows = data?.items ?? [];
-  const pager = serverPager(data?.pagination, rows.length);
 
-  async function hapus(s: SiswaDto) {
-    setDeleting(null);
-    try {
-      const res = await deleteSiswa(token, s.id);
-      setNotice({ ok: true, text: res.message });
-      reload();
-    } catch (err) {
-      setNotice({ ok: false, text: errorMessage(err) });
-    }
-  }
-
-  const columns: Column<SiswaDto & { no: number }>[] = [
-    { key: "no", header: "No", card: "hidden", cell: (c) => <span className="text-slate-500">{c.no}</span> },
-    { key: "nama", header: "Nama Siswa", card: "title", cell: (c) => <span className="font-semibold text-slate-900">{c.nama}</span> },
+  const columns: Column<SiswaDto>[] = [
+    {
+      key: "nama",
+      header: "Nama Lengkap",
+      card: "title",
+      cell: (c) => (
+        <button onClick={() => onOpenStudent(c)} className="text-left font-semibold text-[#3159DB] hover:underline">
+          {c.nama}
+        </button>
+      ),
+    },
     { key: "nisn", header: "NISN", cell: (c) => <span className="text-slate-600">{c.nisn}</span> },
     { key: "jk", header: "Jenis Kelamin", cell: (c) => <span className="text-slate-600">{JENIS_KELAMIN[c.jenis_kelamin]}</span> },
-    { key: "lahir", header: "Tanggal Lahir", cell: (c) => <span className="whitespace-nowrap text-slate-600">{formatTanggalPanjang(c.tanggal_lahir)}</span> },
     {
       key: "aksi",
       header: "Aksi",
       card: "actions",
       className: "text-right whitespace-nowrap",
-      cell: (c) => (
-        <span className="inline-flex gap-4">
-          <LinkButton onClick={() => setEditing(c)}>Ubah</LinkButton>
-          <button onClick={() => setDeleting(c)} className="text-sm font-semibold text-red-600 hover:underline">
-            Hapus
-          </button>
-        </span>
-      ),
+      cell: (c) => <LinkButton onClick={() => onEditStudent(c, kelasReq.data ?? [])}>Edit</LinkButton>,
     },
   ];
 
   return (
     <>
+      <button onClick={onBack} className="mb-4 inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-800">
+        <ArrowLeftIcon className="h-3.5 w-3.5" />
+        Kembali ke Kelola Siswa
+      </button>
       <PageHeader
-        breadcrumb={
-          <>
-            <button onClick={onBack} className="hover:text-slate-600">Kelola Siswa</button>
-            <span className="mx-1.5">&gt;</span>
-            <span>Kelas {kelasNama}</span>
-          </>
-        }
         title={`Kelas ${kelasNama}`}
-        subtitle={data ? `${data.pagination.total} siswa ditemukan di kelas ini.` : "Memuat siswa..."}
+        subtitle={data ? `${data.pagination.total} siswa` : "Memuat siswa..."}
         action={
-          <button
-            onClick={() => setEditing("new")}
-            className="rounded-lg bg-brand-500 px-7 py-3 font-semibold text-white transition hover:bg-brand-600"
-          >
-            Tambah Siswa
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button onClick={onImport} className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-50">
+              Impor Excel
+            </button>
+            <button
+              onClick={() => onAddStudent(kelasReq.data ?? [])}
+              className="rounded-lg bg-[#3159DB] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#2849b8]"
+            >
+              Tambah Siswa
+            </button>
+          </div>
         }
       />
 
-      {notice && (
-        <p className={`mt-6 rounded-lg px-4 py-3 text-sm ${notice.ok ? "bg-emerald-50 text-emerald-800" : "bg-red-50 text-red-700"}`}>
-          {notice.text}
-        </p>
-      )}
+      {notice && <p className="mt-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</p>}
 
-      <Card className="mt-10 p-3 sm:p-7">
-        <label className="mb-6 flex max-w-sm items-center gap-3 rounded-lg bg-slate-50 px-4 py-3">
-          <SearchIcon className="h-5 w-5 shrink-0 text-slate-400" />
+      <Card className="mt-6 p-4">
+        <label className="flex max-w-xs items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm">
+          <SearchIcon className="h-4 w-4 shrink-0 text-slate-400" />
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Cari nama atau NISN..."
+            placeholder="Cari nama siswa atau NISN..."
             className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-slate-400"
           />
         </label>
+      </Card>
+
+      <Card className="mt-4 p-3 sm:p-5">
         {error ? (
           <ErrorBanner message={error} onRetry={reload} />
         ) : (
           <DataTable
-            rows={rows.map((c, i) => ({ ...c, no: pager.from + i }))}
+            rows={rows}
             columns={columns}
             rowKey={(c) => String(c.id)}
-            empty={loading ? "Memuat siswa..." : "Tidak ada siswa yang cocok."}
+            empty={loading ? "Memuat siswa..." : search ? "Tidak ada siswa yang cocok." : "Belum ada siswa di kelas ini."}
           />
         )}
-        <Pagination {...pager} unit="siswa" onChange={setPage} />
+        <Pagination {...serverPager(data?.pagination, rows.length)} unit="data" onChange={setPage} />
       </Card>
-
-      {editing && (
-        <SiswaFormModal
-          token={token}
-          siswa={editing === "new" ? null : editing}
-          kelasList={kelasReq.data ?? []}
-          defaultKelasId={kelasId}
-          onClose={() => setEditing(null)}
-          onSaved={(_, message) => {
-            setEditing(null);
-            setNotice({ ok: true, text: message });
-            reload();
-          }}
-        />
-      )}
-      {deleting && (
-        <ConfirmDialog
-          title={`Hapus ${deleting.nama}?`}
-          message="Siswa yang sudah pernah mengikuti skrining tidak dapat dihapus."
-          confirmLabel="Ya, Hapus"
-          onCancel={() => setDeleting(null)}
-          onConfirm={() => void hapus(deleting)}
-        />
-      )}
     </>
   );
 }
