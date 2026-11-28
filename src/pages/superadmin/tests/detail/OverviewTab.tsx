@@ -2,6 +2,7 @@ import { useState } from "react";
 import ActiveBadge from "../../../../components/ui/ActiveBadge";
 import ErrorBanner from "../../../../components/ui/ErrorBanner";
 import { Card, FormActions } from "../../../../components/ui/Form";
+import { useToast } from "../../../../components/ui/Toast";
 import { errorMessage } from "../../../../lib/api";
 import { COLORS, COLOR_ORDER, testLevelLabel } from "../../../../lib/superadmin";
 import { updateTestOverview } from "../../../../lib/testsApi";
@@ -9,6 +10,7 @@ import TestInfoFields, { hasTestInfoError, type TestInfo } from "../TestInfoFiel
 import type { TabProps } from "./TestDetailScreen";
 
 export default function OverviewTab({ token, test, onChanged }: TabProps) {
+  const toast = useToast();
   const [draft, setDraft] = useState<TestInfo | null>(null);
   const [touched, setTouched] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -34,10 +36,12 @@ export default function OverviewTab({ token, test, onChanged }: TabProps) {
         deskripsi: draft.deskripsi.trim(),
         aktif: draft.aktif,
       });
+      toast.success("Perubahan tes skrining berhasil disimpan.");
       onChanged();
       setDraft(null);
     } catch (err) {
       setServerError(errorMessage(err));
+      toast.error("Perubahan tes skrining gagal disimpan.", errorMessage(err));
     } finally {
       setSaving(false);
     }

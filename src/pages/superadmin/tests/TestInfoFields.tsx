@@ -47,16 +47,6 @@ export default function TestInfoFields({
 
   return (
     <>
-      <Field label="Nama Tes" htmlFor="test-nama" required error={errors?.nama}>
-        <textarea
-          id="test-nama"
-          rows={value.nama.length > 60 ? 2 : 1}
-          value={value.nama}
-          onChange={(e) => set("nama", e.target.value)}
-          placeholder="Masukkan nama tes"
-          className={`${inputClass} resize-none`}
-        />
-      </Field>
       <Field
         label="Level"
         htmlFor="test-level"
@@ -88,7 +78,7 @@ export default function TestInfoFields({
         </select>
       </Field>
       {creating && value.level === 2 && (
-        <Field label="Domain yang Ditelusuri" htmlFor="test-domain" required error={errors?.domain}>
+        <Field label="Nama Domain" htmlFor="test-domain" required error={errors?.domain}>
           <select
             id="test-domain"
             value={value.domainId ?? ""}
@@ -106,13 +96,25 @@ export default function TestInfoFields({
           </select>
         </Field>
       )}
+      <Field label="Nama Tes" htmlFor="test-nama" required error={errors?.nama} hint="Maks. 150 karakter.">
+        <textarea
+          id="test-nama"
+          rows={value.nama.length > 60 ? 2 : 1}
+          value={value.nama}
+          maxLength={150}
+          onChange={(e) => set("nama", e.target.value)}
+          placeholder="Masukkan nama tes..."
+          className={`${inputClass} resize-none`}
+        />
+      </Field>
       <Field label="Deskripsi" htmlFor="test-desc" required error={errors?.deskripsi}>
-        <input
+        <textarea
           id="test-desc"
+          rows={2}
           value={value.deskripsi}
           onChange={(e) => set("deskripsi", e.target.value)}
-          placeholder="Masukkan deskripsi tes"
-          className={inputClass}
+          placeholder="Masukkan deskripsi tes..."
+          className={`${inputClass} resize-y`}
         />
       </Field>
       <Toggle checked={value.aktif} onChange={(v) => set("aktif", v)} label="Status Tes" description={statusHint} />

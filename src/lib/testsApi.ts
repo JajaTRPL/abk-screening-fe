@@ -55,6 +55,7 @@ export interface TestStats {
 export interface TestListQuery {
   page: number;
   limit: number;
+  search?: string;
   sortBy: "nama" | "level" | "created_at" | "jumlah_pertanyaan";
   sortOrder: "asc" | "desc";
 }
@@ -66,6 +67,12 @@ export async function fetchTests(token: string, q: TestListQuery, signal?: Abort
     pagination: res.pagination as Pagination,
     stats: res.raw.statistik as TestStats | undefined,
   };
+}
+
+/** Hapus permanen; backend menolak tes yang sudah memiliki hasil atau jawaban siswa. */
+export async function deleteTest(token: string, id: number) {
+  const { message } = await api(token, `${BASE}/${id}`, { method: "DELETE" });
+  return message;
 }
 
 /** Semua tes (untuk dropdown); backend membatasi limit 100. */
