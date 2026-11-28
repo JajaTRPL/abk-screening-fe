@@ -4,6 +4,28 @@
  */
 import { api, type Pagination } from "./api";
 
+// ---------------------------------------------------------------- Cakupan akses
+
+/**
+ * Akses baca data skrining: token akun sekolah (string → /sekolah/*), atau
+ * cakupan Super Admin untuk satu sekolah (base /super-admin/sekolah/:id).
+ */
+export type SchoolAuth = string | { token: string; base: string };
+
+function scope(auth: SchoolAuth) {
+  return typeof auth === "string" ? { token: auth, base: "/sekolah" } : auth;
+}
+
+/** Cakupan baca-saja Super Admin untuk data skrining satu sekolah. */
+export function superAdminScope(token: string, sekolahId: number): SchoolAuth {
+  return { token, base: `/super-admin/sekolah/${sekolahId}` };
+}
+
+/** true bila aksesnya baca-saja (Super Admin), sehingga aksi ubah data disembunyikan. */
+export function isReadOnly(auth: SchoolAuth) {
+  return typeof auth !== "string";
+}
+
 // ---------------------------------------------------------------- Tipe data
 
 /** Dihitung backend dari jendela waktu sesi. */
@@ -96,6 +118,15 @@ export interface Tinjauan {
   updated_at: string | null;
 }
 
+export interface JawabanButir {
+  pertanyaan_id: number;
+  kategori_asesmen_id: number;
+  nomor_urut: number;
+  pertanyaan: string;
+  jawaban: string;
+  skor: number;
+}
+
 export interface HasilDetail {
   id: number;
   siswa: { id: number; nama: string; nisn: string; jenis_kelamin: JenisKelamin; kelas: { id: number; nama: string } };
@@ -126,6 +157,8 @@ export interface HasilDetail {
     deskripsi_hasil: string | null;
     rekomendasi_hasil: string | null;
     selesai: boolean;
+    /** Jawaban per butir, urut nomor butir. Kosong bila backend versi lama. */
+    jawaban?: JawabanButir[];
   }[];
   tinjauan: Tinjauan;
 }
@@ -138,8 +171,9 @@ export async function fetchDashboard(token: string, signal?: AbortSignal) {
 
 // ---------------------------------------------------------------- Kelas
 
-export async function fetchKelas(token: string, signal?: AbortSignal) {
-  return (await api<KelasDto[]>(token, "/sekolah/kelas", { signal })).data;
+export async function fetchKelas(auth: SchoolAuth, signal?: AbortSignal) {
+  const { token, base } = scope(auth);
+  return (await api<KelasDto[]>(token, `${base}/kelas`, { signal })).data;
 }
 
 export async function createKelas(token: string, input: { nama: string; tingkat: number; tahun_ajaran: string }): Promise<Mutasi<KelasDto>> {
@@ -170,6 +204,33 @@ export async function fetchSiswa(
   return { items: data, pagination: pagination! };
 }
 
+export interface RiwayatSkrining {
+  hasil_id: number;
+  sesi: { id: number; kode: string; nama: string };
+  waktu_mulai: string;
+  waktu_selesai: string | null;
+  selesai: boolean;
+}
+
+export interface SiswaDetail extends SiswaDto {
+  riwayat_skrining?: RiwayatSkrining[];
+}
+
+export async function fetchSiswaDetail(token: string, id: number, signal?: AbortSignal) {
+  return (await api<SiswaDetail>(token, `/sekolah/siswa/${id}`, { signal })).data;
+}
+
+/** Semua siswa sekolah (per 100 baris), mis. untuk cek NISN ganda sebelum impor. */
+export async function fetchAllSiswa(token: string, signal?: AbortSignal) {
+  const all: SiswaDto[] = [];
+  for (let page = 1; ; page++) {
+    const res = await fetchSiswa(token, { page, limit: 100 }, signal);
+    all.push(...res.items);
+    if (page >= res.pagination.totalPages) break;
+  }
+  return all;
+}
+
 export async function createSiswa(token: string, input: SiswaInput): Promise<Mutasi<SiswaDto>> {
   return api<SiswaDto>(token, "/sekolah/siswa", { method: "POST", body: input });
 }
@@ -186,16 +247,18 @@ export async function deleteSiswa(token: string, id: number): Promise<Mutasi> {
 // ---------------------------------------------------------------- Sesi skrining
 
 export async function fetchSesiList(
-  token: string,
+  auth: SchoolAuth,
   q: { page?: number; limit?: number; status?: SessionStatus | ""; search?: string; tanggal?: string },
   signal?: AbortSignal,
 ): Promise<Paged<SesiDto>> {
-  const { data, pagination } = await api<SesiDto[]>(token, "/sekolah/sesi", { query: q, signal });
+  const { token, base } = scope(auth);
+  const { data, pagination } = await api<SesiDto[]>(token, `${base}/sesi`, { query: q, signal });
   return { items: data, pagination: pagination! };
 }
 
-export async function fetchSesi(token: string, id: number, signal?: AbortSignal) {
-  return (await api<SesiDetail>(token, `/sekolah/sesi/${id}`, { signal })).data;
+export async function fetchSesi(auth: SchoolAuth, id: number, signal?: AbortSignal) {
+  const { token, base } = scope(auth);
+  return (await api<SesiDetail>(token, `${base}/sesi/${id}`, { signal })).data;
 }
 
 /** Waktu dikirim sebagai ISO 8601 UTC (berakhiran Z), sesuai syarat zona waktu eksplisit di backend. */
@@ -227,17 +290,19 @@ export async function deleteSesi(token: string, id: number): Promise<Mutasi> {
 // ---------------------------------------------------------------- Hasil & tinjauan
 
 export async function fetchHasilSesi(
-  token: string,
+  auth: SchoolAuth,
   sesiId: number,
-  q: { page?: number; limit?: number; search?: string; tahap?: Tahap | ""; status?: string; tinjauan?: TinjauanStatus | "" },
+  q: { page?: number; limit?: number; search?: string; kelas_id?: number | ""; tahap?: Tahap | ""; status?: string; tinjauan?: TinjauanStatus | "" },
   signal?: AbortSignal,
 ): Promise<Paged<HasilRow>> {
-  const { data, pagination } = await api<HasilRow[]>(token, `/sekolah/sesi/${sesiId}/hasil`, { query: q, signal });
+  const { token, base } = scope(auth);
+  const { data, pagination } = await api<HasilRow[]>(token, `${base}/sesi/${sesiId}/hasil`, { query: q, signal });
   return { items: data, pagination: pagination! };
 }
 
-export async function fetchHasil(token: string, id: number, signal?: AbortSignal) {
-  return (await api<HasilDetail>(token, `/sekolah/hasil/${id}`, { signal })).data;
+export async function fetchHasil(auth: SchoolAuth, id: number, signal?: AbortSignal) {
+  const { token, base } = scope(auth);
+  return (await api<HasilDetail>(token, `${base}/hasil/${id}`, { signal })).data;
 }
 
 export async function saveTinjauan(

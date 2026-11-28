@@ -1,44 +1,47 @@
 import { useEffect, useState } from "react";
+import ExportButton, { RowCheckbox } from "../../../components/school/ExportButton";
 import InfoStrip from "../../../components/school/InfoStrip";
 import DataTable, { LinkButton, type Column } from "../../../components/ui/DataTable";
 import ErrorBanner from "../../../components/ui/ErrorBanner";
 import { Card } from "../../../components/ui/Form";
-import { FolderIcon, SearchIcon } from "../../../components/ui/Icons";
+import { SearchIcon } from "../../../components/ui/Icons";
 import PageHeader from "../../../components/ui/PageHeader";
 import Pagination from "../../../components/ui/Pagination";
 import { errorMessage } from "../../../lib/api";
+import { HASIL_HEADER, downloadRows, fetchAllHasil, hasilLine } from "../../../lib/exportCsv";
 import { formatTanggalPanjang } from "../../../lib/school";
-import {
-  TAHAP_LABEL,
-  TINJAUAN_LABEL,
-  fetchHasilSesi,
-  fetchSesi,
-  type HasilRow,
-  type SesiDetail,
-  type Tahap,
-} from "../../../lib/schoolApi";
+import { TAHAP_LABEL, fetchHasilSesi, fetchKelas, fetchSesi, type HasilRow, type SchoolAuth, type Tahap } from "../../../lib/schoolApi";
 import { serverPager } from "../../../lib/serverPager";
 import { useApi } from "../../../lib/useApi";
 
 interface Props {
-  token: string;
+  token: SchoolAuth;
   sessionId: number;
   onBack: () => void;
+  /** Ganti jejak navigasi bawaan (Hasil Sesi > kode), mis. untuk super admin. */
+  breadcrumb?: (kodeSesi: string, namaSesi: string) => React.ReactNode;
   onViewStudent: (hasilId: number) => void;
 }
 
 const PER_PAGE = 10;
 
 const TAHAP_CHIP: Record<Tahap, string> = {
-  level1: "bg-emerald-100 text-emerald-700",
+  level1: "bg-emerald-50 text-emerald-700",
   level2: "bg-orange-50 text-orange-700",
 };
 
-export default function SessionResultScreen({ token, sessionId, onBack, onViewStudent }: Props) {
+const selectClass =
+  "rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-600 outline-none focus:border-[#3159DB]";
+
+export default function SessionResultScreen({ token, sessionId, onBack, onViewStudent, breadcrumb }: Props) {
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
   const [tahap, setTahap] = useState<Tahap | "">("");
+  const [kelasId, setKelasId] = useState<number | "">("");
   const [page, setPage] = useState(1);
+  /** Siswa yang dicentang, tetap tersimpan saat pindah halaman. */
+  const [selected, setSelected] = useState<Map<number, HasilRow>>(new Map());
+  const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -50,9 +53,10 @@ export default function SessionResultScreen({ token, sessionId, onBack, onViewSt
   }, [query]);
 
   const sesiReq = useApi((signal) => fetchSesi(token, sessionId, signal), [token, sessionId]);
+  const kelasReq = useApi((signal) => fetchKelas(token, signal), [token]);
   const hasilReq = useApi(
-    (signal) => fetchHasilSesi(token, sessionId, { page, limit: PER_PAGE, search, tahap }, signal),
-    [token, sessionId, page, search, tahap],
+    (signal) => fetchHasilSesi(token, sessionId, { page, limit: PER_PAGE, search, tahap, kelas_id: kelasId }, signal),
+    [token, sessionId, page, search, tahap, kelasId],
   );
 
   const sesi = sesiReq.data;
@@ -66,16 +70,48 @@ export default function SessionResultScreen({ token, sessionId, onBack, onViewSt
     );
   }
 
-  async function exportCsv(s: SesiDetail) {
+  function toggle(list: HasilRow[], on: boolean) {
+    setSelected((prev) => {
+      const next = new Map(prev);
+      for (const r of list) {
+        if (on) next.set(r.id, r);
+        else next.delete(r.id);
+      }
+      return next;
+    });
+  }
+
+  /** Tanpa pilihan: seluruh peserta sesi. Dengan pilihan: hanya siswa yang dicentang. */
+  async function exportCsv(kode: string) {
+    setExporting(true);
     setExportError(null);
     try {
-      await downloadSessionCsv(token, s);
+      const list = selected.size > 0 ? [...selected.values()] : await fetchAllHasil(token, sessionId);
+      downloadRows(`hasil-sesi-${kode}.csv`, [HASIL_HEADER, ...list.map(hasilLine)]);
     } catch (err) {
       setExportError(errorMessage(err));
+    } finally {
+      setExporting(false);
     }
   }
 
+  const pageSelected = rows.filter((r) => selected.has(r.id)).length;
+
   const columns: Column<HasilRow>[] = [
+    {
+      key: "pilih",
+      header: (
+        <RowCheckbox
+          label="Pilih semua siswa di halaman ini"
+          checked={rows.length > 0 && pageSelected === rows.length}
+          indeterminate={pageSelected > 0}
+          onChange={(on) => toggle(rows, on)}
+        />
+      ),
+      card: "hidden",
+      className: "w-10",
+      cell: (r) => <RowCheckbox label={`Pilih ${r.siswa.nama}`} checked={selected.has(r.id)} onChange={(on) => toggle([r], on)} />,
+    },
     { key: "nama", header: "Nama Siswa", card: "title", cell: (r) => <span className="font-semibold text-slate-900">{r.siswa.nama}</span> },
     { key: "kelas", header: "Kelas", cell: (r) => <span className="text-slate-600">{r.siswa.kelas.nama}</span> },
     {
@@ -84,11 +120,11 @@ export default function SessionResultScreen({ token, sessionId, onBack, onViewSt
       card: "badge",
       cell: (r) =>
         r.level1_selesai ? (
-          <span className={`inline-block whitespace-nowrap rounded-full px-3 py-1 text-sm font-medium ${TAHAP_CHIP[r.tahap]}`}>
+          <span className={`inline-block whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium ${TAHAP_CHIP[r.tahap]}`}>
             {TAHAP_LABEL[r.tahap]}
           </span>
         ) : (
-          <span className="text-sm text-slate-400">-</span>
+          <span className="text-xs text-slate-400">-</span>
         ),
     },
     {
@@ -101,11 +137,6 @@ export default function SessionResultScreen({ token, sessionId, onBack, onViewSt
       ),
     },
     {
-      key: "tinjauan",
-      header: "Tinjauan",
-      cell: (r) => <span className="text-slate-600">{TINJAUAN_LABEL[r.tinjauan]}</span>,
-    },
-    {
       key: "aksi",
       header: "Aksi",
       card: "actions",
@@ -114,7 +145,7 @@ export default function SessionResultScreen({ token, sessionId, onBack, onViewSt
         r.level1_selesai ? (
           <LinkButton onClick={() => onViewStudent(r.id)}>Lihat Detail</LinkButton>
         ) : (
-          <span className="text-sm text-slate-400">Belum ada hasil</span>
+          <span className="text-xs text-slate-400">Belum ada hasil</span>
         ),
     },
   ];
@@ -123,32 +154,45 @@ export default function SessionResultScreen({ token, sessionId, onBack, onViewSt
     <>
       <PageHeader
         breadcrumb={
-          <>
-            <button onClick={onBack} className="hover:text-slate-600">Hasil Sesi</button>
-            <span className="mx-1.5">&gt;</span>
-            <span>{sesi.kode}</span>
-          </>
+          breadcrumb ? (
+            breadcrumb(sesi.kode, sesi.nama)
+          ) : (
+            <span className="flex items-center gap-1.5 text-xs">
+              <button onClick={onBack} className="font-medium text-[#3159DB] hover:underline">
+                Hasil Sesi
+              </button>
+              <span>&gt;</span>
+              <span className="text-slate-600">{sesi.kode}</span>
+            </span>
+          )
         }
         title="Hasil Sesi Skrining"
         subtitle="Laporan detail performa & indikasi awal siswa hasil skrining."
-        action={<ExportButton onClick={() => exportCsv(sesi)} />}
+        action={
+          <ExportButton
+            busy={exporting}
+            primary={selected.size > 0}
+            label={selected.size > 0 ? `Ekspor ${selected.size} Siswa` : "Ekspor Hasil"}
+            onClick={() => exportCsv(sesi.kode)}
+          />
+        }
       />
 
-      {exportError && <ErrorBanner message={exportError} className="mt-6" />}
+      {exportError && <ErrorBanner message={exportError} className="mt-4" />}
 
-      <div className="mt-10">
+      <div className="mt-6">
         <InfoStrip
           uppercase
           items={[
             { label: "Nama Sesi", value: sesi.nama },
-            { label: "Kode Sesi", value: <span className="text-brand-500">{sesi.kode}</span> },
+            { label: "Kode Sesi", value: <span className="text-[#3159DB]">{sesi.kode}</span> },
             { label: "Tanggal Sesi", value: formatTanggalPanjang(sesi.waktu_mulai) },
             { label: "Total Peserta", value: `${sesi.jumlah_peserta} Siswa` },
           ]}
         />
       </div>
 
-      <div className="mt-10 grid gap-6 sm:grid-cols-2">
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <LevelCard
           title="Level 1 : Skrining Awal"
           value={sesi.jumlah_level1_selesai}
@@ -160,15 +204,25 @@ export default function SessionResultScreen({ token, sessionId, onBack, onViewSt
           title="Level 2 : Penelusuran Lanjutan"
           value={sesi.jumlah_lanjut_level2}
           caption="Murid yang melanjutkan ke Level 2 berdasarkan aturan instrumen"
-          dot="bg-orange-600"
-          tone="text-orange-700"
+          dot="bg-orange-500"
+          tone="text-orange-600"
         />
       </div>
 
-      <Card className="mt-10 p-3 sm:p-7">
-        <div className="flex flex-wrap items-center justify-between gap-4 px-2 pb-6">
-          <h2 className="text-xl font-bold text-slate-900">Detail Hasil Tiap Siswa</h2>
-          <div className="flex flex-wrap gap-4">
+      <Card className="mt-4 p-3 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-1 pb-4">
+          <div className="flex items-center gap-3">
+            <h2 className="text-sm font-bold text-slate-900">Detail Hasil Tiap Siswa</h2>
+            {selected.size > 0 && (
+              <span className="flex items-center gap-2 text-xs text-slate-500">
+                {selected.size} dipilih
+                <button onClick={() => setSelected(new Map())} className="font-medium text-[#3159DB] hover:underline">
+                  Batal
+                </button>
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
             <select
               value={tahap}
               onChange={(e) => {
@@ -176,7 +230,7 @@ export default function SessionResultScreen({ token, sessionId, onBack, onViewSt
                 setPage(1);
               }}
               aria-label="Filter tahap skrining"
-              className="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-slate-700 outline-none focus:border-brand-500"
+              className={selectClass}
             >
               <option value="">Semua Tahap Skrining</option>
               {(Object.keys(TAHAP_LABEL) as Tahap[]).map((t) => (
@@ -185,13 +239,29 @@ export default function SessionResultScreen({ token, sessionId, onBack, onViewSt
                 </option>
               ))}
             </select>
-            <label className="flex items-center gap-3 rounded-lg bg-slate-50 px-4 py-2.5">
-              <SearchIcon className="h-5 w-5 text-slate-400" />
+            <select
+              value={kelasId}
+              onChange={(e) => {
+                setKelasId(e.target.value ? Number(e.target.value) : "");
+                setPage(1);
+              }}
+              aria-label="Filter kelas"
+              className={selectClass}
+            >
+              <option value="">Semua Kelas</option>
+              {(kelasReq.data ?? []).map((k) => (
+                <option key={k.id} value={k.id}>
+                  {k.nama}
+                </option>
+              ))}
+            </select>
+            <label className="flex items-center gap-1.5 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">
+              <SearchIcon className="h-3.5 w-3.5 shrink-0 text-slate-400" />
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Cari nama atau NISN..."
-                className="w-48 bg-transparent outline-none placeholder:text-slate-400"
+                placeholder="Cari nama siswa..."
+                className="w-32 bg-transparent outline-none placeholder:text-slate-400"
               />
             </label>
           </div>
@@ -206,7 +276,7 @@ export default function SessionResultScreen({ token, sessionId, onBack, onViewSt
             empty={hasilReq.loading ? "Memuat hasil..." : "Tidak ada siswa yang cocok."}
           />
         )}
-        <Pagination {...serverPager(hasilReq.data?.pagination, rows.length)} unit="siswa" onChange={setPage} />
+        <Pagination {...serverPager(hasilReq.data?.pagination, rows.length)} unit="data" onChange={setPage} />
       </Card>
     </>
   );
@@ -214,57 +284,13 @@ export default function SessionResultScreen({ token, sessionId, onBack, onViewSt
 
 function LevelCard({ title, value, caption, dot, tone }: { title: string; value: number; caption: string; dot: string; tone: string }) {
   return (
-    <Card className="p-6">
+    <Card className="p-5">
       <div className="flex items-start justify-between gap-2">
-        <span className="font-medium text-slate-700">{title}</span>
-        <span className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${dot}`} />
+        <span className="text-xs font-medium text-slate-600">{title}</span>
+        <span className={`mt-1 h-2 w-2 shrink-0 rounded-full ${dot}`} />
       </div>
-      <p className={`mt-3 text-5xl font-bold ${tone}`}>{value}</p>
-      <p className="mt-4 text-slate-600">{caption}</p>
+      <p className={`mt-2 text-3xl font-bold ${tone}`}>{value}</p>
+      <p className="mt-2 text-xs text-slate-500">{caption}</p>
     </Card>
   );
-}
-
-export function ExportButton({ onClick }: { onClick: () => void }) {
-  return (
-    <button
-      onClick={onClick}
-      className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-6 py-3 font-semibold text-slate-700 transition hover:bg-slate-50"
-    >
-      <FolderIcon className="h-5 w-5" />
-      Ekspor Hasil
-    </button>
-  );
-}
-
-/** Rekap seluruh peserta sesi sebagai CSV; diambil per 100 baris dari server. */
-async function downloadSessionCsv(token: string, sesi: SesiDetail) {
-  const all: HasilRow[] = [];
-  for (let page = 1; ; page++) {
-    const res = await fetchHasilSesi(token, sesi.id, { page, limit: 100 });
-    all.push(...res.items);
-    if (page >= res.pagination.totalPages) break;
-  }
-  const header = ["Nama Siswa", "NISN", "Kelas", "Status", "Tahap Skrining", "Domain Terindikasi", "Tinjauan"];
-  const lines = all.map((r) => [
-    r.siswa.nama,
-    r.siswa.nisn,
-    r.siswa.kelas.nama,
-    r.selesai ? "Selesai" : "Belum Selesai",
-    r.level1_selesai ? TAHAP_LABEL[r.tahap] : "",
-    r.domain_terindikasi.join("; "),
-    TINJAUAN_LABEL[r.tinjauan],
-  ]);
-  downloadRows(`hasil-sesi-${sesi.kode}.csv`, [header, ...lines]);
-}
-
-export function downloadRows(filename: string, rows: (string | number)[][]) {
-  const csv = rows.map((line) => line.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\r\n");
-  // BOM agar Excel membaca huruf dengan benar.
-  const url = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
 }
