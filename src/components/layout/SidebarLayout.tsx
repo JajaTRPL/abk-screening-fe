@@ -45,18 +45,18 @@ export default function SidebarLayout<P extends string>({
   );
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
-      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-slate-200 bg-white px-4 py-6 md:flex">
+    <div className="flex min-h-screen bg-[#f6f8fb] font-inter">
+      <aside className="sticky top-0 hidden h-screen w-56 shrink-0 flex-col border-r border-slate-100 bg-white px-4 py-6 md:flex">
         <Brand />
-        <nav className="mt-8 space-y-1">
+        <nav className="mt-7 space-y-0.5">
           {nav.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               onClick={() => onNavigate(id)}
-              className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-medium transition ${
+              className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] font-medium transition ${
                 active === id
-                  ? "bg-brand-50 text-brand-600"
-                  : "text-slate-600 hover:bg-slate-50"
+                  ? "bg-[#EAF0FE] text-[#3159DB]"
+                  : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"
               }`}
             >
               <Icon className="h-4 w-4 shrink-0" />

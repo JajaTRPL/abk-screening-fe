@@ -56,7 +56,7 @@ export default function Pagination({ page, pages, from, to, total, unit, onChang
             onClick={() => onChange(n)}
             className={`${btn} ${
               n === page
-                ? "border-brand-500 bg-brand-500 text-white"
+                ? "border-[#3159DB] bg-[#3159DB] text-white"
                 : "border-slate-200 text-slate-600 hover:bg-slate-50"
             }`}
           >

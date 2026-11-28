@@ -34,7 +34,6 @@ export default function LoginScreen({ onBack, onLogin, onJoinAsStudent }: Props)
   const [remember, setRemember] = useState(() => readRemembered() !== "");
   const [show, setShow] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [forgot, setForgot] = useState(false);
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
   /** true jika error berasal dari email/username atau password yang salah. */
@@ -86,7 +85,7 @@ export default function LoginScreen({ onBack, onLogin, onJoinAsStudent }: Props)
           <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#3159DB] text-white">
             <GraduationIcon className="h-5 w-5" />
           </span>
-          <p className="mt-4 text-xl font-bold text-wordmark">Kenali Potensi Anak</p>
+          <p className="mt-4 text-xl font-bold text-wordmark">Skrining ABK</p>
           <p className="mt-1 text-xs text-[#526079]">Skrining awal kemampuan kognitif anak usia 6–12 tahun</p>
         </div>
 
@@ -144,7 +143,7 @@ export default function LoginScreen({ onBack, onLogin, onJoinAsStudent }: Props)
               </div>
             </div>
 
-            <div className="mt-4 flex items-center justify-between gap-3 text-xs">
+            <div className="mt-4 flex items-center gap-3 text-xs">
               <label className="flex items-center gap-2 text-[#526079]">
                 <input
                   type="checkbox"
@@ -154,19 +153,7 @@ export default function LoginScreen({ onBack, onLogin, onJoinAsStudent }: Props)
                 />
                 Ingat saya
               </label>
-              <button
-                type="button"
-                onClick={() => setForgot((f) => !f)}
-                className="font-medium text-[#3159DB] hover:underline"
-              >
-                Lupa Password?
-              </button>
             </div>
-            {forgot && (
-              <p className="mt-3 rounded-lg bg-[#EAF0FE] px-3 py-2 text-xs text-wordmark">
-                Hubungi super admin untuk mengatur ulang password akun sekolah Anda.
-              </p>
-            )}
 
             {error && (
               <div role="alert" className="mt-4 flex gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-700">
@@ -186,26 +173,30 @@ export default function LoginScreen({ onBack, onLogin, onJoinAsStudent }: Props)
 
             <button
               type="submit"
-              disabled={loading || success !== null}
-              className="mt-6 w-full rounded-lg bg-[#3159DB] py-2.5 text-sm font-semibold text-white transition hover:bg-[#2849b8] disabled:cursor-wait disabled:opacity-70"
+              disabled={loading || success !== null || !identity.trim() || !password}
+              className={`mt-6 w-full rounded-lg py-2.5 text-sm font-semibold transition ${
+                !identity.trim() || !password
+                  ? "cursor-not-allowed bg-slate-200 text-slate-400"
+                  : "bg-[#3159DB] text-white hover:bg-[#2849b8] disabled:cursor-wait disabled:opacity-70"
+              }`}
             >
               {loading ? "Memproses…" : success ? "Berhasil" : "Masuk"}
             </button>
           </form>
 
-          <p className="mt-6 text-center text-xs text-[#526079]">ATAU</p>
+          <p className="mt-5 text-center text-xs text-slate-400">atau</p>
 
-          <h2 className="mt-6 text-base font-bold text-wordmark">Orang Tua/Wali?</h2>
+          <h2 className="mt-5 text-base font-bold text-wordmark">Orang Tua/Wali?</h2>
           <p className="mt-1.5 text-xs text-[#526079]">Anda tidak perlu akses untuk mengisi skrining anak</p>
           <button
             onClick={onJoinAsStudent}
-            className="mt-6 w-full rounded-lg border-2 border-[#3159DB] bg-white py-2 text-sm font-semibold text-[#3159DB] transition hover:bg-[#EAF0FE]"
+            className="mt-5 w-full rounded-lg border-2 border-[#3159DB] bg-white py-2 text-sm font-semibold text-[#3159DB] transition hover:bg-[#EAF0FE]"
           >
             Akses Skrining Anak
           </button>
         </div>
 
-        <p className="mt-5 text-center text-[11px] text-slate-400">© 2026 Kenali Potensi Anak. Sistem Skrining Awal.</p>
+        <p className="mt-5 text-center text-[11px] text-slate-400">© 2026 Skrining ABK. Sistem Skrining Awal.</p>
         <button onClick={onBack} className="mx-auto mt-3 block text-xs text-slate-500 hover:text-slate-700">
           ← Kembali ke beranda
         </button>

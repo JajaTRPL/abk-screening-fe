@@ -75,7 +75,7 @@ export default function DataTable<T>({ rows, columns, rowKey, empty = "Belum ada
             {rows.map((row) => (
               <tr key={rowKey(row)} className="border-b border-slate-100 last:border-0">
                 {columns.map((c) => (
-                  <td key={c.key} className={`px-4 py-3.5 ${c.className ?? ""}`}>
+                  <td key={c.key} className={`px-4 py-3 text-[13px] ${c.className ?? ""}`}>
                     {c.cell(row)}
                   </td>
                 ))}
@@ -122,7 +122,7 @@ export function LinkButton({
     <button
       onClick={onClick}
       className={`font-semibold hover:underline ${
-        danger ? "text-red-600 hover:text-red-700" : "text-brand-500 hover:text-brand-700"
+        danger ? "text-red-600 hover:text-red-700" : "text-[#3159DB] hover:text-[#2849b8]"
       }`}
     >
       {children}

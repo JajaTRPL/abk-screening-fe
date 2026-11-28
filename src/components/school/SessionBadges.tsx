@@ -11,8 +11,8 @@ export function SessionStatusBadge({ status }: { status: SessionStatus }) {
   const s = SESSION_STATUS[status];
   const tone = TONE[s.tone];
   return (
-    <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-sm font-semibold ${tone.className}`}>
-      <tone.icon className="h-4 w-4" />
+    <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-semibold ${tone.className}`}>
+      <tone.icon className="h-3.5 w-3.5" />
       {s.label}
     </span>
   );

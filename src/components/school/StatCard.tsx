@@ -15,13 +15,13 @@ export default function StatCard({
   icon: React.ReactNode;
 }) {
   return (
-    <Card className="p-6 sm:p-7">
+    <Card className="p-5">
       <div className="flex items-start justify-between">
-        <span className={`text-5xl font-bold ${tone}`}>{typeof value === "number" ? value.toLocaleString("id-ID") : value}</span>
+        <span className={`text-3xl font-bold ${tone}`}>{typeof value === "number" ? value.toLocaleString("id-ID") : value}</span>
         {icon}
       </div>
-      <p className="mt-4 text-lg font-semibold text-slate-800">{label}</p>
-      <p className="mt-1 text-sm text-slate-400">{caption}</p>
+      <p className="mt-3 text-sm font-semibold text-slate-800">{label}</p>
+      <p className="mt-0.5 text-xs text-slate-400">{caption}</p>
     </Card>
   );
 }

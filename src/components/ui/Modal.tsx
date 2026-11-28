@@ -36,7 +36,7 @@ export default function Modal({ title, description, onClose, children, size = "m
           <div>
             <h2 className="font-bold text-slate-900">{title}</h2>
             {description && (
-              <p className="mt-1 text-sm text-slate-500">{description}</p>
+              <p className="mt-1 whitespace-pre-line text-sm text-slate-500">{description}</p>
             )}
           </div>
           <button
@@ -57,12 +57,14 @@ export function ConfirmDialog({
   title,
   message,
   confirmLabel = "Hapus",
+  cancelLabel = "Batal",
   onCancel,
   onConfirm,
 }: {
   title: string;
   message: string;
   confirmLabel?: string;
+  cancelLabel?: string;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
@@ -73,7 +75,7 @@ export function ConfirmDialog({
           onClick={onCancel}
           className="rounded-lg border border-slate-200 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
         >
-          Batal
+          {cancelLabel}
         </button>
         <button
           onClick={onConfirm}
