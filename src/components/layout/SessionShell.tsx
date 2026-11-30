@@ -1,10 +1,10 @@
-import { GraduationIcon } from "../ui/Icons";
+import logo from "../../assets/logo.png";
 
 /** Kerangka halaman sesi skrining: bilah atas + konten di tengah. */
 export default function SessionShell({
   children,
   centered = true,
-  title = "Kenali Potensi Anak",
+  title = "SIPENA",
   badge,
   header = true,
 }: {
@@ -20,9 +20,7 @@ export default function SessionShell({
       {header && (
         <header className="flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-4 sm:px-12 sm:py-5">
           <div className="flex min-w-0 items-center gap-3">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-500 text-white">
-              <GraduationIcon className="h-5 w-5" />
-            </span>
+            <img src={logo} alt="" className="h-9 w-9 shrink-0" />
             <span className="truncate font-semibold text-slate-900 sm:text-lg">{title}</span>
           </div>
           {badge && (

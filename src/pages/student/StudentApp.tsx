@@ -180,7 +180,7 @@ export default function StudentApp({ onExit }: { onExit: () => void }) {
 
   // Sebelum persetujuan, bilah atas menampilkan kode sesi; setelahnya berupa pil "Sesi Aktif".
   const preJoin = (content: React.ReactNode) => (
-    <SessionShell title={`Kenali Potensi Anak — Sesi ${sesi.kode}`}>{content}</SessionShell>
+    <SessionShell title={`SIPENA — Sesi ${sesi.kode}`}>{content}</SessionShell>
   );
   const joined = (content: React.ReactNode, centered = true) => (
     <SessionShell badge={`Sesi Aktif: ${sesi.kode}`} centered={centered}>
