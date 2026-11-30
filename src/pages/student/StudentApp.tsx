@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
-import SessionShell, { SessionCard, primaryButtonClass } from "../../components/layout/SessionShell";
-import { CheckCircleIcon } from "../../components/ui/Icons";
+import SessionShell, { SessionCard, primaryButtonClass, secondaryButtonClass } from "../../components/layout/SessionShell";
+import { CheckCircleIcon, WarningIcon } from "../../components/ui/Icons";
 import { errorMessage } from "../../lib/api";
 import {
   fetchDashboardLanjutan,
@@ -20,7 +20,7 @@ import {
 import ChildConfirmScreen from "./ChildConfirmScreen";
 import ChildSelectScreen from "./ChildSelectScreen";
 import ConsentScreen from "./ConsentScreen";
-import { FollowUpListScreen, FollowUpReadyScreen } from "./FollowUpScreens";
+import { FollowUpListScreen, FollowUpReadyScreen, FollowUpSentScreen } from "./FollowUpScreens";
 import GuardianScreen, { type Guardian } from "./GuardianScreen";
 import JoinScreen from "./JoinScreen";
 import QuestionScreen from "./QuestionScreen";
@@ -39,6 +39,7 @@ type Step =
   | "submit"
   | "followup-ready"
   | "followup"
+  | "followup-sent"
   | "done"
   | "error";
 
@@ -77,13 +78,32 @@ export default function StudentApp({ onExit }: { onExit: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [closingMessage, setClosingMessage] = useState<string | null>(null);
+  /** true bila selesai setelah skrining awal tanpa instrumen lanjutan. */
+  const [hanyaAwal, setHanyaAwal] = useState(false);
+  /** Nama instrumen lanjutan yang baru saja terkirim. */
+  const [terkirim, setTerkirim] = useState<string | null>(null);
   // Antrean autosave: jawaban dikirim berurutan agar jawaban terakhir yang menang.
   const saving = useRef<Promise<void>>(Promise.resolve());
 
   function go(next: Step) {
     setStep(next);
     window.scrollTo({ top: 0 });
+  }
+
+  /** Kembali ke halaman kode sesi untuk mengisi skrining anak lain atau sesi lain. */
+  function ulang() {
+    setSesi(null);
+    setAnak(null);
+    setKonfirmasi(null);
+    setWali(null);
+    setToken(null);
+    setSheet(null);
+    setDashboard(null);
+    setError(null);
+    setSaveError(null);
+    setHanyaAwal(false);
+    setTerkirim(null);
+    go("join");
   }
 
   function fail(err: unknown) {
@@ -98,7 +118,7 @@ export default function StudentApp({ onExit }: { onExit: () => void }) {
       const dash = await fetchDashboardLanjutan(t);
       setDashboard(dash);
       if (dash.seluruh_selesai && dash.status_skrining === "selesai") {
-        setClosingMessage(dash.pesan_penutup);
+        setHanyaAwal(dash.total_instrumen === 0);
         go("done");
       } else if (dash.total_instrumen > 0) {
         go("followup");
@@ -143,18 +163,17 @@ export default function StudentApp({ onExit }: { onExit: () => void }) {
           setDashboard(await fetchDashboardLanjutan(token));
           go("followup-ready");
         } else {
-          setClosingMessage(res.pesan);
+          setHanyaAwal(true);
           go("done");
         }
       } else {
-        const res = await submitLanjutan(token, sheet.lanjutanId);
-        if (res.selesai) {
-          setClosingMessage(res.pesan);
-          go("done");
-        } else {
-          setDashboard(await fetchDashboardLanjutan(token));
-          go("followup");
-        }
+        await submitLanjutan(token, sheet.lanjutanId);
+        const id = sheet.lanjutanId;
+        const label = dashboard?.daftar_instrumen.find((i) => i.tes_skrining_id === id)?.label ?? sheet.soal.judul;
+        // Muat ulang status instrumen untuk daftar tindak lanjut, lalu tampilkan konfirmasi terkirim.
+        setDashboard(await fetchDashboardLanjutan(token));
+        setTerkirim(label);
+        go("followup-sent");
       }
     } catch (err) {
       setSaveError(errorMessage(err));
@@ -166,7 +185,7 @@ export default function StudentApp({ onExit }: { onExit: () => void }) {
 
   if (step === "join" || !sesi) {
     return (
-      <SessionShell header={false}>
+      <SessionShell>
         <JoinScreen
           onBack={onExit}
           onFound={(s) => {
@@ -228,7 +247,7 @@ export default function StudentApp({ onExit }: { onExit: () => void }) {
       );
 
     case "consent":
-      return joined(
+      return preJoin(
         <ConsentScreen
           error={error}
           onBack={() => go("guardian")}
@@ -291,13 +310,16 @@ export default function StudentApp({ onExit }: { onExit: () => void }) {
     case "followup-ready":
       return joined(<FollowUpReadyScreen onOpen={() => go("followup")} />);
 
+    case "followup-sent":
+      return joined(<FollowUpSentScreen label={terkirim ?? "Instrumen"} onBack={() => go("followup")} />);
+
     case "followup":
       return joined(
         <FollowUpListScreen
           instruments={dashboard?.daftar_instrumen ?? []}
           onStart={(id) => void bukaLanjutan(id)}
           onFinish={() => {
-            setClosingMessage(dashboard?.pesan_penutup ?? null);
+            setHanyaAwal(false);
             go("done");
           }}
         />,
@@ -305,25 +327,54 @@ export default function StudentApp({ onExit }: { onExit: () => void }) {
   }
 
   const done = step === "done";
+  if (done) {
+    return joined(
+      <SessionCard className="max-w-lg text-center">
+        <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+          <CheckCircleIcon className="h-8 w-8" />
+        </span>
+        {hanyaAwal ? (
+          <>
+            <h1 className="mt-5 text-xl font-bold text-slate-900">Skrining Awal Selesai</h1>
+            <p className="mt-2 text-sm text-slate-500">Terima kasih telah mengisi instrumen skrining untuk {anak?.nama ?? "anak Anda"}.</p>
+            <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5 text-left">
+              <p className="text-xs font-semibold text-slate-900">Tidak Ada Instrumen Lanjutan</p>
+              <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                Saat ini tidak ada instrumen skrining lanjutan yang perlu Anda kerjakan. Anda dapat menutup halaman ini.
+              </p>
+            </div>
+          </>
+        ) : (
+          <>
+            <h1 className="mt-5 text-xl font-bold text-slate-900">Skrining Lanjutan Selesai</h1>
+            <p className="mt-2 text-sm leading-relaxed text-slate-500">
+              Terima kasih telah menyelesaikan pengisian skrining untuk {anak?.nama ?? "anak Anda"}. Jawaban Anda telah berhasil
+              dikirim dan tersimpan. Anda dapat menutup halaman ini.
+            </p>
+          </>
+        )}
+        {/* Orang tua bisa langsung mengisi skrining untuk anak lain dengan kode sesi. */}
+        <button onClick={ulang} className={`${secondaryButtonClass} mt-6 w-full`}>
+          Kembali ke Halaman Kode Sesi
+        </button>
+      </SessionCard>,
+    );
+  }
+  // Galat saat memuat atau mengirim.
   return joined(
-    <SessionCard className="max-w-xl text-center">
-      <span className={`mx-auto flex h-20 w-20 items-center justify-center rounded-full ${done ? "bg-emerald-50 text-emerald-600" : "bg-orange-50 text-orange-600"}`}>
-        <CheckCircleIcon className="h-10 w-10" />
+    <SessionCard className="max-w-md text-center">
+      <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-orange-50 text-orange-600">
+        <WarningIcon className="h-8 w-8" />
       </span>
-      <h1 className="mt-6 text-2xl font-bold text-slate-900">{done ? "Terima kasih!" : "Terjadi kendala"}</h1>
-      <p className="mt-3 leading-relaxed text-slate-500">
-        {done
-          ? (closingMessage ??
-            `Seluruh skrining untuk ${anak?.nama ?? "anak Anda"} sudah terkirim. Pihak sekolah akan menghubungi Anda bila diperlukan tindak lanjut.`)
-          : `${error ?? "Terjadi kesalahan."} Silakan coba lagi atau hubungi pihak sekolah.`}
-      </p>
-      {!done && token && (
-        <button onClick={() => void lanjutkanDariServer(token)} className={`${primaryButtonClass} mt-8 w-full`}>
+      <h1 className="mt-5 text-xl font-bold text-slate-900">Terjadi kendala</h1>
+      <p className="mt-2 text-sm leading-relaxed text-slate-500">{error ?? "Terjadi kesalahan."} Silakan coba lagi atau hubungi pihak sekolah.</p>
+      {token && (
+        <button onClick={() => void lanjutkanDariServer(token)} className={`${primaryButtonClass} mt-6 w-full`}>
           Coba Lagi
         </button>
       )}
-      <button onClick={onExit} className={`${done ? primaryButtonClass : "rounded-lg border border-slate-200 px-7 py-3 font-semibold text-slate-600"} mt-4 w-full`}>
-        {done ? "Selesai" : "Keluar"}
+      <button onClick={onExit} className={`${secondaryButtonClass} mt-3 w-full`}>
+        Keluar
       </button>
     </SessionCard>,
   );

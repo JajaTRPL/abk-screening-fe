@@ -1,29 +1,27 @@
 import { SessionCard, primaryButtonClass } from "../../components/layout/SessionShell";
-import { ArrowRightIcon, ClipboardIcon } from "../../components/ui/Icons";
+import { ArrowRightIcon, CheckCircleIcon, ClipboardIcon } from "../../components/ui/Icons";
 import type { InstrumenLanjutan } from "../../lib/publicApi";
 
 /** Pemberitahuan bahwa pihak sekolah telah menetapkan instrumen lanjutan. */
 export function FollowUpReadyScreen({ onOpen }: { onOpen: () => void }) {
   return (
-    <SessionCard className="max-w-3xl text-center">
-      <span className="mx-auto flex h-24 w-24 items-center justify-center rounded-full bg-brand-100 text-brand-600 sm:h-28 sm:w-28">
-        <ClipboardIcon className="h-12 w-12" />
+    <SessionCard className="max-w-lg text-center">
+      <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#EAF0FE] text-[#3159DB]">
+        <ClipboardIcon className="h-8 w-8" />
       </span>
-      <h1 className="mt-8 text-2xl font-bold text-slate-900 sm:text-4xl">Tindak Lanjut Skrining Tersedia</h1>
-      <p className="mt-4 text-slate-500 sm:text-lg">
-        Berdasarkan jawaban skrining awal, ada bagian lanjutan yang perlu Anda isi.
-      </p>
+      <h1 className="mt-5 text-xl font-bold text-slate-900">Tindak Lanjut Skrining Tersedia</h1>
+      <p className="mt-2 text-sm text-slate-500">Pihak sekolah telah menetapkan instrumen skrining lanjutan yang perlu Anda isi.</p>
 
-      <div className="mt-10 rounded-xl border border-slate-200 bg-slate-50 px-6 py-6 text-left sm:px-8">
-        <h2 className="font-semibold text-slate-900">Apa yang perlu dilakukan?</h2>
-        <p className="mt-3 text-sm leading-relaxed text-slate-500">
-          Kerjakan setiap bagian lanjutan secara berurutan. Jawaban tersimpan otomatis setiap kali Anda memilih.
+      <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5 text-left">
+        <h2 className="text-xs font-semibold text-slate-900">Apa yang perlu dilakukan?</h2>
+        <p className="mt-1 text-xs leading-relaxed text-slate-500">
+          Silakan periksa daftar instrumen berikut dan kerjakan seluruh instrumen skrining yang ditugaskan untuk mewakili anak Anda.
         </p>
       </div>
 
-      <button type="button" onClick={onOpen} className={`${primaryButtonClass} mt-12 flex w-full items-center justify-center gap-3 py-4`}>
+      <button type="button" onClick={onOpen} className={`${primaryButtonClass} mt-6 flex w-full items-center justify-center gap-2`}>
         Lihat Tindak Lanjut Skrining
-        <ArrowRightIcon className="h-5 w-5" />
+        <ArrowRightIcon className="h-4 w-4" />
       </button>
     </SessionCard>
   );
@@ -41,36 +39,37 @@ export function FollowUpListScreen({ instruments, onStart, onFinish }: ListProps
   const allDone = done === instruments.length;
 
   return (
-    <SessionCard className="max-w-3xl">
-      <h1 className="text-3xl font-bold text-slate-900 sm:text-4xl">Tindak Lanjut Skrining</h1>
-      <p className="mt-4 text-slate-500 sm:text-lg">Bagian lanjutan yang perlu diisi untuk anak Anda</p>
+    <SessionCard className="max-w-lg">
+      <h1 className="text-xl font-bold text-slate-900">Tindak Lanjut Skrining</h1>
+      <p className="mt-1.5 text-sm text-slate-500">Instrumen lanjutan untuk mewakili anak Anda</p>
 
-      <p className="mt-10 text-sm text-slate-500">Progress Pengisian</p>
-      <p className="mt-2 text-lg font-semibold text-slate-600">
-        {done} dari {instruments.length} bagian dikerjakan
+      <p className="mt-6 text-xs text-slate-400">Progress Pengisian</p>
+      <p className="mt-0.5 text-sm font-semibold text-slate-700">
+        {done} dari {instruments.length} instrumen dikerjakan
       </p>
-      <div className="mt-4 h-2.5 w-full overflow-hidden rounded-full border border-slate-200 bg-slate-50">
+      <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
         <div
-          className="h-full rounded-full bg-brand-500 transition-all duration-300"
+          className="h-full rounded-full bg-[#3159DB] transition-all duration-300"
           style={{ width: `${instruments.length ? (done / instruments.length) * 100 : 100}%` }}
         />
       </div>
 
-      <ul className="mt-10 space-y-6">
+      <ul className="mt-6 space-y-3">
         {instruments.map((ins) => (
           <li
             key={ins.tes_skrining_id}
-            className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50 px-6 py-7 sm:px-8"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-4"
           >
-            <p className="font-semibold text-slate-900">{ins.label}</p>
+            <p className="text-sm font-semibold text-slate-900">{ins.label}</p>
             {ins.status === "selesai" ? (
-              <span className="rounded-full bg-emerald-100 px-6 py-2 font-semibold text-emerald-700">Selesai</span>
+              <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-700">Selesai</span>
             ) : (
               <button
                 type="button"
                 disabled={ins.status !== "aktif"}
+                title={ins.status === "terkunci" ? "Selesaikan instrumen sebelumnya terlebih dahulu" : undefined}
                 onClick={() => onStart(ins.tes_skrining_id)}
-                className={`${primaryButtonClass} disabled:bg-slate-300 disabled:text-slate-500`}
+                className={`${primaryButtonClass} px-4 py-2 text-xs`}
               >
                 Mulai Mengerjakan
               </button>
@@ -80,10 +79,41 @@ export function FollowUpListScreen({ instruments, onStart, onFinish }: ListProps
       </ul>
 
       {allDone && (
-        <button type="button" onClick={onFinish} className={`${primaryButtonClass} mt-10 w-full py-4`}>
-          Selesai
-        </button>
+        <>
+          <p className="mt-6 text-center text-xs leading-relaxed text-slate-400">
+            Seluruh instrumen skrining lanjutan yang ditugaskan untuk anak Anda telah selesai diisi. Penyelesaian skrining bukan
+            merupakan diagnosis. Anda diperkenankan menutup halaman ini.
+          </p>
+          <button type="button" onClick={onFinish} className={`${primaryButtonClass} mt-4 w-full`}>
+            Selesai
+          </button>
+        </>
       )}
+    </SessionCard>
+  );
+}
+
+/** Konfirmasi setelah satu instrumen lanjutan terkirim. */
+export function FollowUpSentScreen({ label, onBack }: { label: string; onBack: () => void }) {
+  return (
+    <SessionCard className="max-w-lg text-center">
+      <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+        <CheckCircleIcon className="h-8 w-8" />
+      </span>
+      <h1 className="mt-5 text-xl font-bold text-slate-900">{label} Berhasil Dikirim</h1>
+      <p className="mt-2 text-sm text-slate-500">Jawaban Anda telah berhasil tersimpan.</p>
+
+      <div className="mt-6 flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5 text-left">
+        <span className="text-sm font-semibold text-slate-900">{label}</span>
+        <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-700">Selesai</span>
+      </div>
+
+      <p className="mt-5 text-xs leading-relaxed text-slate-400">
+        Anda dapat melanjutkan instrumen lainnya melalui halaman Tindak Lanjut Skrining.
+      </p>
+      <button type="button" onClick={onBack} className={`${primaryButtonClass} mt-4 w-full`}>
+        Kembali ke Daftar Tindak Lanjut Skrining
+      </button>
     </SessionCard>
   );
 }
