@@ -1,0 +1,206 @@
+/* Tampilan toast SIPENA di atas gaya dasar Toastify JS. */
+.toastify.sipena-toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  width: min(380px, calc(100vw - 32px));
+  max-width: none;
+  padding: 14px 12px 16px 14px;
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  background: #fff;
+  color: #0f172a;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  box-shadow:
+    0 18px 40px -12px rgba(15, 23, 42, 0.22),
+    0 4px 10px -4px rgba(15, 23, 42, 0.08);
+}
+
+/* Muncul dari atas dengan sedikit pantulan. */
+.toastify.sipena-toast.on {
+  animation: sipena-toast-in 0.45s cubic-bezier(0.21, 1.02, 0.73, 1) both;
+}
+
+@keyframes sipena-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-16px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.sipena-toast__body {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.sipena-toast__icon {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9999px;
+}
+.sipena-toast__icon svg {
+  width: 16px;
+  height: 16px;
+}
+.sipena-toast__icon--success {
+  background: #dcfce7;
+  color: #16a34a;
+}
+.sipena-toast__icon--error {
+  background: #fee2e2;
+  color: #dc2626;
+}
+.sipena-toast__icon--info {
+  background: #eaf0fe;
+  color: #3159db;
+}
+
+.sipena-toast__text {
+  flex: 1;
+  min-width: 0;
+  padding-top: 1px;
+}
+.sipena-toast__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #0f172a;
+}
+.sipena-toast__detail {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #526079;
+}
+
+/* Tombol tutup bawaan Toastify. */
+.toastify.sipena-toast .toast-close {
+  flex-shrink: 0;
+  padding: 2px 6px;
+  border-radius: 6px;
+  color: #94a3b8;
+  font-size: 18px;
+  line-height: 1;
+  opacity: 1;
+  transition: background 0.15s, color 0.15s;
+}
+.toastify.sipena-toast .toast-close:hover {
+  background: #f1f5f9;
+  color: #334155;
+}
+
+/* Progress bar sisa waktu tampil; ikut berhenti saat kursor di atas toast. */
+.sipena-toast__bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  width: 100%;
+  transform-origin: left;
+  animation-name: sipena-toast-bar;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+.toastify.sipena-toast:hover .sipena-toast__bar {
+  animation-play-state: paused;
+}
+.sipena-toast__bar--success {
+  background: #22c55e;
+}
+.sipena-toast__bar--error {
+  background: #ef4444;
+}
+.sipena-toast__bar--info {
+  background: #3159db;
+}
+
+@keyframes sipena-toast-bar {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+/* ---- Varian ringkas (kanan bawah), dipakai di Kelola Sekolah ---- */
+.toastify.sipena-toast--compact {
+  align-items: center;
+  width: auto;
+  min-width: min(300px, calc(100vw - 32px));
+  max-width: min(600px, calc(100vw - 32px));
+  padding: 10px 10px 10px 14px;
+  border-radius: 6px;
+  box-shadow: 0 6px 18px -8px rgba(15, 23, 42, 0.18);
+}
+.toastify.sipena-toast--compact.on {
+  animation-name: sipena-toast-in-right;
+}
+@keyframes sipena-toast-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+.toastify.sipena-toast--compact.sipena-toast--success {
+  border-color: #22c55e;
+}
+.toastify.sipena-toast--compact.sipena-toast--error {
+  border-color: #ef4444;
+}
+.toastify.sipena-toast--compact.sipena-toast--info {
+  border-color: #3159db;
+}
+.sipena-toast--compact .sipena-toast__body {
+  align-items: center;
+  gap: 10px;
+}
+.sipena-toast__mini-icon {
+  display: flex;
+  flex-shrink: 0;
+}
+.sipena-toast__mini-icon svg {
+  width: 15px;
+  height: 15px;
+}
+.sipena-toast__mini-icon--success {
+  color: #16a34a;
+}
+.sipena-toast__mini-icon--error {
+  color: #dc2626;
+}
+.sipena-toast__mini-icon--info {
+  color: #3159db;
+}
+.sipena-toast--compact .sipena-toast__text {
+  padding-top: 0;
+}
+.sipena-toast--compact .sipena-toast__title {
+  font-size: 13px;
+  font-weight: 500;
+  color: #1e293b;
+}
+.sipena-toast--compact .sipena-toast__detail {
+  font-size: 12px;
+}
+.toastify.sipena-toast--compact .toast-close {
+  font-size: 15px;
+  color: #475569;
+}
