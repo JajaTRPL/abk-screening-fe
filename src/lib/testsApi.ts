@@ -157,6 +157,7 @@ export interface QuestionQuery {
   limit: number;
   kategori_id?: number | "";
   status?: "aktif" | "nonaktif" | "";
+  search?: string;
 }
 
 export async function fetchQuestions(token: string, testId: number, q: QuestionQuery, signal?: AbortSignal) {
@@ -184,6 +185,11 @@ export async function createQuestion(token: string, testId: number, input: Quest
 
 export async function updateQuestion(token: string, testId: number, id: number, input: QuestionInput) {
   return (await api<QuestionDto>(token, `${BASE}/${testId}/pertanyaan/${id}`, { method: "PUT", body: input })).data;
+}
+
+/** Ditolak backend bila pertanyaan sudah punya jawaban siswa atau masih menjadi pemicu pertanyaan lain. */
+export async function deleteQuestion(token: string, testId: number, id: number) {
+  await api(token, `${BASE}/${testId}/pertanyaan/${id}`, { method: "DELETE" });
 }
 
 // ---------------------------------------------------------------- Pemetaan (Level 1)
