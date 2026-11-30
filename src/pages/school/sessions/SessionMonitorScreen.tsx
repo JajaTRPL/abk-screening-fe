@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import DataTable, { LinkButton, type Column } from "../../../components/ui/DataTable";
+import DataTable, { LinkButton, SortHeader, type Column } from "../../../components/ui/DataTable";
 import ErrorBanner from "../../../components/ui/ErrorBanner";
 import { Card } from "../../../components/ui/Form";
 import { ChevronRightIcon, CopyIcon, SearchIcon, UsersIcon } from "../../../components/ui/Icons";
 import { ConfirmDialog } from "../../../components/ui/Modal";
 import Pagination, { usePagination } from "../../../components/ui/Pagination";
 import { errorMessage } from "../../../lib/api";
+import { notifyCorner as toast } from "../../../lib/notify";
 import { formatTanggalPanjang, tanggalSesi } from "../../../lib/school";
 import {
   fetchHasilSesi,
@@ -29,26 +30,36 @@ interface Props {
 const POLL_MS = 5000;
 const PER_PAGE = 5;
 
-type Progres = "selesai" | "lanjutan" | "mengerjakan" | "belum_selesai";
+type Progres = "selesai" | "lanjutan" | "menunggu" | "awal" | "belum_selesai";
 
 const PROGRES: Record<Progres, { label: string; className: string }> = {
   selesai: { label: "Selesai", className: "bg-emerald-50 text-emerald-700" },
-  lanjutan: { label: "Mengerjakan bagian lanjutan", className: "bg-orange-50 text-orange-700" },
-  mengerjakan: { label: "Sedang mengerjakan", className: "bg-blue-50 text-blue-700" },
-  belum_selesai: { label: "Belum selesai", className: "bg-slate-100 text-slate-600" },
+  lanjutan: { label: "Mengerjakan Tes Lanjutan", className: "bg-orange-50 text-orange-700" },
+  menunggu: { label: "Menunggu Tes Lanjutan", className: "bg-blue-50 text-blue-700" },
+  awal: { label: "Mengerjakan Tes Awal", className: "bg-slate-100 text-slate-600" },
+  belum_selesai: { label: "Belum Selesai", className: "bg-slate-100 text-slate-600" },
 };
 
+/**
+ * Tes awal belum selesai → "Mengerjakan Tes Awal"; tes awal selesai dan sudah membuka tes lanjutan →
+ * "Mengerjakan Tes Lanjutan"; tes awal selesai tapi tes lanjutan belum dibuka → "Menunggu Tes Lanjutan".
+ */
 function progresOf(r: HasilRow, sesiSelesai: boolean): Progres {
   if (r.selesai) return "selesai";
   if (sesiSelesai) return "belum_selesai";
-  return r.level1_selesai && r.tahap === "level2" ? "lanjutan" : "mengerjakan";
+  if (!r.level1_selesai) return "awal";
+  return r.tahap === "level2" ? "lanjutan" : "menunggu";
 }
 
 export default function SessionMonitorScreen({ token, sessionId, initialNotice, onBack, onViewResults, onViewStudent }: Props) {
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(initialNotice ?? null);
+
+  // Pesan dari langkah sebelumnya (mis. sesi baru dibuat) ditampilkan sebagai toast sekali saja.
+  useEffect(() => {
+    if (initialNotice) toast.success(initialNotice);
+  }, [initialNotice]);
 
   const { data, error, reload } = useApi(
     async (signal) => {
@@ -73,13 +84,13 @@ export default function SessionMonitorScreen({ token, sessionId, initialNotice, 
   async function run(action: () => Promise<{ message: string }>) {
     setBusy(true);
     setActionError(null);
-    setNotice(null);
     try {
       const res = await action();
-      setNotice(res.message);
+      toast.success(res.message);
       reload();
     } catch (err) {
       setActionError(errorMessage(err));
+      toast.error("Sesi skrining gagal diakhiri", errorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -114,7 +125,6 @@ export default function SessionMonitorScreen({ token, sessionId, initialNotice, 
     <>
       {breadcrumb}
 
-      {notice && <p className="mt-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</p>}
       {error && <ErrorBanner message={error} onRetry={reload} className="mt-4" />}
       {actionError && <ErrorBanner message={actionError} className="mt-4" />}
 
@@ -139,12 +149,12 @@ export default function SessionMonitorScreen({ token, sessionId, initialNotice, 
           title="Akhiri sesi skrining?"
           message={`${
             sesi.jumlah_belum_selesai > 0
-              ? `${sesi.jumlah_belum_selesai} peserta belum menyelesaikan skrining. Mereka tetap dapat menyelesaikan pengisiannya, tetapi orang tua/wali baru tidak dapat bergabung lagi.`
-              : "Orang tua/wali baru tidak dapat bergabung lagi setelah sesi diakhiri."
+              ? `${sesi.jumlah_belum_selesai} peserta belum menyelesaikan skrining. Mereka tetap dapat melanjutkan pengerjaan, tetapi orang tua/wali baru tidak dapat bergabung setelah sesi diakhiri.`
+              : "Orang tua/wali baru tidak dapat bergabung setelah sesi diakhiri."
           }
 
-Sesi yang sudah diakhiri tidak dapat dibuka kembali.`}
-          confirmLabel="Ya, Akhiri Sesi"
+Hanya sesi ini yang akan diakhiri. Sesi aktif lain tidak terpengaruh.`}
+          confirmLabel="Tetap Akhiri Sesi"
           cancelLabel="Kembali"
           onCancel={() => setConfirmEnd(false)}
           onConfirm={() => {
@@ -180,9 +190,11 @@ function SessionHeader({ sesi }: { sesi: SesiDetail }) {
     try {
       await navigator.clipboard.writeText(sesi.kode);
       setCopied(true);
+      toast.success(`Kode sesi ${sesi.kode} berhasil disalin`);
       setTimeout(() => setCopied(false), 2000);
     } catch {
       // Clipboard bisa ditolak browser (mis. bukan https); kode tetap terlihat di layar.
+      toast.error("Kode sesi gagal disalin", "Salin kode secara manual dari layar.");
     }
   }
 
@@ -194,8 +206,8 @@ function SessionHeader({ sesi }: { sesi: SesiDetail }) {
           <span className={`rounded-full px-2 py-0.5 font-semibold ${chip.className}`}>● {chip.label}</span>
         </div>
         <h1 className="mt-2 text-xl font-bold text-slate-900 sm:text-2xl">{sesi.nama}</h1>
-        <p className="mt-1 text-xs text-slate-500">
-          {formatTanggalPanjang(tanggalSesi(sesi.tanggal_pelaksanaan))} · {sesi.tes.nama}
+        <p className="mt-1 text-sm font-medium text-slate-700" title={`Tes: ${sesi.tes.nama}`}>
+          {formatTanggalPanjang(tanggalSesi(sesi.tanggal_pelaksanaan))}
         </p>
         <p className="mt-2 flex items-center gap-1.5 text-xs text-slate-500">
           <UsersIcon className="h-3.5 w-3.5" />
@@ -205,7 +217,7 @@ function SessionHeader({ sesi }: { sesi: SesiDetail }) {
 
       <div className="w-full shrink-0 sm:w-48">
         <div className="rounded-xl bg-[#EAF0FE] px-4 py-3 text-center">
-          <p className="text-[10px] font-semibold tracking-wider text-[#3159DB]/70 uppercase">Kode Akses Sesi</p>
+          <p className="text-[10px] font-semibold tracking-wider text-[#3159DB]/70 uppercase">Kode Sesi Masuk</p>
           <p className="mt-0.5 font-mono text-2xl font-bold tracking-widest text-[#3159DB]">{sesi.kode}</p>
         </div>
         <button
@@ -213,7 +225,7 @@ function SessionHeader({ sesi }: { sesi: SesiDetail }) {
           className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#3159DB] bg-white py-1.5 text-xs font-semibold text-[#3159DB] transition hover:bg-[#EAF0FE]"
         >
           <CopyIcon className="h-3.5 w-3.5" />
-          {copied ? "Kode tersalin!" : "Salin Kode Akses"}
+          {copied ? "Kode tersalin!" : "Salin Kode Sesi"}
         </button>
       </div>
     </div>
@@ -235,6 +247,7 @@ function ParticipantsCard({
   const [progres, setProgres] = useState<Progres | "">("");
   const [kelas, setKelas] = useState("");
   const [query, setQuery] = useState("");
+  const [desc, setDesc] = useState(false);
 
   const kelasOptions = useMemo(() => [...new Set(rows.map((r) => r.siswa.kelas.nama))].sort(), [rows]);
   const filtered = useMemo(() => {
@@ -244,12 +257,12 @@ function ParticipantsCard({
         (!progres || progresOf(r, sesiSelesai) === progres) &&
         (!kelas || r.siswa.kelas.nama === kelas) &&
         (!q || r.siswa.nama.toLowerCase().includes(q) || r.siswa.nisn.includes(q)),
-    );
-  }, [rows, progres, kelas, query, sesiSelesai]);
+    ).sort((a, b) => (desc ? -1 : 1) * a.siswa.nama.localeCompare(b.siswa.nama, "id"));
+  }, [rows, progres, kelas, query, sesiSelesai, desc]);
   const pager = usePagination(filtered, PER_PAGE);
 
   const columns: Column<HasilRow>[] = [
-    { key: "nama", header: "Nama Siswa", card: "title", cell: (r) => <span className="font-semibold text-slate-900">{r.siswa.nama}</span> },
+    { key: "nama", header: <SortHeader label="Nama Siswa" active onClick={() => setDesc((v) => !v)} />, card: "title", cell: (r) => <span className="font-semibold text-slate-900">{r.siswa.nama}</span> },
     { key: "kelas", header: "Kelas", cell: (r) => <span className="text-slate-600">{r.siswa.kelas.nama}</span> },
     {
       key: "progres",
@@ -287,7 +300,7 @@ function ParticipantsCard({
           <select value={progres} onChange={(e) => setProgres(e.target.value as Progres | "")} aria-label="Filter progres" className={selectClass}>
             <option value="">Semua Progres Skrining</option>
             {(Object.keys(PROGRES) as Progres[])
-              .filter((k) => (sesiSelesai ? k !== "mengerjakan" && k !== "lanjutan" : k !== "belum_selesai"))
+              .filter((k) => (sesiSelesai ? k === "selesai" || k === "belum_selesai" : k !== "belum_selesai"))
               .map((k) => (
                 <option key={k} value={k}>
                   {PROGRES[k].label}
@@ -324,7 +337,7 @@ function ParticipantsCard({
             : "Belum ada orang tua/wali yang bergabung."
         }
       />
-      {filtered.length > 0 && <Pagination {...pager} unit="siswa" onChange={pager.setPage} />}
+      {filtered.length > 0 && <Pagination {...pager} unit="data" onChange={pager.setPage} />}
       {total > rows.length && (
         <p className="px-2 pt-2 text-xs text-slate-400">
           Hanya {rows.length} dari {total} peserta yang dimuat. Daftar lengkap ada di halaman hasil.

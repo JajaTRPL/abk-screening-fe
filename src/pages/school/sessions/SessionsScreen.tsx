@@ -1,15 +1,14 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { SessionStatusBadge } from "../../../components/school/SessionBadges";
-import DataTable, { LinkButton, type Column } from "../../../components/ui/DataTable";
+import DataTable, { LinkButton, SortHeader, type Column } from "../../../components/ui/DataTable";
 import ErrorBanner from "../../../components/ui/ErrorBanner";
 import { Card } from "../../../components/ui/Form";
-import { GraduationIcon } from "../../../components/ui/Icons";
+import { CalendarIcon, GraduationIcon, SearchIcon } from "../../../components/ui/Icons";
 import PageHeader from "../../../components/ui/PageHeader";
-import Pagination from "../../../components/ui/Pagination";
+import Pagination, { usePagination } from "../../../components/ui/Pagination";
 import StartButton from "../../../components/ui/StartButton";
 import { formatTanggal, tanggalSesi } from "../../../lib/school";
-import { SESSION_STATUS, fetchSesiList, type SesiDto, type SessionStatus } from "../../../lib/schoolApi";
-import { serverPager } from "../../../lib/serverPager";
+import { fetchSesiList, type SesiDto, type SessionStatus } from "../../../lib/schoolApi";
 import { useApi } from "../../../lib/useApi";
 
 interface Props {
@@ -19,34 +18,39 @@ interface Props {
 }
 
 const PER_PAGE = 10;
+/** Backend belum mendukung cari/filter tanggal/urutkan, jadi daftar diambil sekaligus (maks. 100) lalu diolah di sini. */
+const FETCH_LIMIT = 100;
 
 const STEPS = [
-  { title: "Isi detail sesi", body: "Tentukan nama sesi dan pilih tes skrining awal. Sesi langsung aktif." },
-  { title: "Bagikan kode sesi", body: "Orang tua/wali memasukkan kode sesi dari perangkat masing-masing selama sesi aktif." },
-  { title: "Pantau & akhiri sesi", body: "Pantau progres pengisian, lalu akhiri sesi bila sudah selesai." },
+  { title: "Klik tombol utama", body: "Mulai proses pembuatan sesi dari header." },
+  { title: "Isi detail sesi", body: "Tentukan nama sesi, tanggal, kelas, dan pengaturan lainnya." },
+  { title: "Lanjutkan ke hasil", body: "Setelah sesi dibuat, Anda bisa melihat hasil dan melanjutkan ke langkah berikutnya." },
 ];
 
-export default function SessionsScreen({ token, onCreate, onOpen }: Props) {
-  const [status, setStatus] = useState<SessionStatus | "">("");
-  const [page, setPage] = useState(1);
+const isoTanggal = (s: SesiDto) => s.tanggal_pelaksanaan.slice(0, 10);
 
-  const { data, loading, error, reload } = useApi(
-    (signal) => fetchSesiList(token, { page, limit: PER_PAGE, status }, signal),
-    [token, page, status],
-  );
-  const rows = data?.items ?? [];
-  const filtered = status !== "";
+export default function SessionsScreen({ token, onCreate, onOpen }: Props) {
+  const [query, setQuery] = useState("");
+  const [tanggal, setTanggal] = useState("");
+  const [asc, setAsc] = useState(false);
+  const dateRef = useRef<HTMLInputElement>(null);
+
+  const { data, loading, error, reload } = useApi((signal) => fetchSesiList(token, { page: 1, limit: FETCH_LIMIT }, signal), [token]);
+  const all = data?.items ?? [];
   /** Sekolah belum pernah membuat sesi sama sekali → tampilkan panduan awal. */
-  const firstTime = !loading && !error && !filtered && data?.pagination.total === 0;
+  const firstTime = !loading && !error && data?.pagination.total === 0;
+
+  const q = query.trim().toLowerCase();
+  const rows = all
+    .filter((s) => !q || s.kode.toLowerCase().includes(q) || s.nama.toLowerCase().includes(q) || s.tes.nama.toLowerCase().includes(q))
+    .filter((s) => !tanggal || isoTanggal(s) === tanggal)
+    .sort((a, b) => (asc ? 1 : -1) * isoTanggal(a).localeCompare(isoTanggal(b)) || b.id - a.id);
+  const pager = usePagination(rows, PER_PAGE);
 
   const header = (
     <PageHeader
       title="Sesi Skrining"
-      subtitle={
-        firstTime
-          ? "Buat dan pantau sesi skrining untuk siswa."
-          : "Kelola dan pantau sesi skrining siswa yang sedang maupun telah berlangsung."
-      }
+      subtitle={firstTime ? "Mulai proses skrining sekolah Anda dari sini." : "Kelola sesi skrining yang sedang menunggu peserta atau berlangsung."}
       action={<StartButton label="Buat Sesi Skrining" onClick={onCreate} />}
     />
   );
@@ -62,9 +66,21 @@ export default function SessionsScreen({ token, onCreate, onOpen }: Props) {
 
   const columns: Column<SesiDto>[] = [
     { key: "kode", header: "ID Sesi", cell: (s) => <span className="font-bold text-slate-900">{s.kode}</span> },
-    { key: "nama", header: "Nama Sesi Skrining", card: "title", cell: (s) => <span className="text-slate-700 lg:font-normal">{s.nama}</span> },
-    { key: "tanggal", header: "Tanggal", cell: (s) => <span className="whitespace-nowrap text-slate-600">{formatTanggal(tanggalSesi(s.tanggal_pelaksanaan))}</span> },
-    { key: "tes", header: "Tes", cell: (s) => <span className="text-slate-600">{s.tes.nama}</span> },
+    {
+      key: "nama",
+      header: "Nama Sesi Skrining",
+      card: "title",
+      cell: (s) => (
+        <span className="text-slate-700 lg:font-normal" title={`Tes: ${s.tes.nama}`}>
+          {s.nama}
+        </span>
+      ),
+    },
+    {
+      key: "tanggal",
+      header: <SortHeader label="Tanggal" active onClick={() => setAsc((v) => !v)} />,
+      cell: (s) => <span className="whitespace-nowrap text-slate-600">{formatTanggal(tanggalSesi(s.tanggal_pelaksanaan))}</span>,
+    },
     { key: "peserta", header: "Peserta", cell: (s) => <span className="whitespace-nowrap text-slate-600">{s.jumlah_peserta} Siswa</span> },
     { key: "status", header: "Status", card: "badge", cell: (s) => <SessionStatusBadge status={s.status} /> },
     {
@@ -80,23 +96,42 @@ export default function SessionsScreen({ token, onCreate, onOpen }: Props) {
     <>
       {header}
 
-      <Card className="mt-6 flex flex-wrap gap-3 p-4">
-        <select
-          value={status}
-          onChange={(e) => {
-            setStatus(e.target.value as SessionStatus | "");
-            setPage(1);
-          }}
-          aria-label="Filter status sesi"
-          className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 outline-none focus:border-[#3159DB]"
-        >
-          <option value="">Semua Status</option>
-          {(Object.keys(SESSION_STATUS) as SessionStatus[]).map((k) => (
-            <option key={k} value={k}>
-              {SESSION_STATUS[k].label}
-            </option>
-          ))}
-        </select>
+      <Card className="mt-6 flex flex-wrap items-center gap-3 p-4">
+        {/* Tombol "Pilih Tanggal" membuka pemilih tanggal bawaan browser dari input tersembunyi. */}
+        <label className="relative inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs transition hover:bg-slate-50">
+          <CalendarIcon className="h-4 w-4 text-slate-500" />
+          <span className={tanggal ? "text-slate-700" : "text-slate-500"}>{tanggal ? formatTanggal(tanggalSesi(tanggal)) : "Pilih Tanggal"}</span>
+          <input
+            ref={dateRef}
+            type="date"
+            value={tanggal}
+            onChange={(e) => {
+              setTanggal(e.target.value);
+              pager.setPage(1);
+            }}
+            onClick={(e) => e.currentTarget.showPicker?.()}
+            aria-label="Pilih tanggal"
+            className="absolute inset-0 cursor-pointer opacity-0"
+          />
+        </label>
+        {tanggal && (
+          <button onClick={() => setTanggal("")} className="text-xs font-medium text-[#3159DB] hover:underline">
+            Hapus tanggal
+          </button>
+        )}
+        <label className="flex w-full items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 sm:w-72">
+          <SearchIcon className="h-4 w-4 shrink-0 text-slate-400" />
+          <input
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              pager.setPage(1);
+            }}
+            placeholder="Cari kode sesi atau tes..."
+            aria-label="Cari sesi"
+            className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-slate-400"
+          />
+        </label>
       </Card>
 
       <Card className="mt-4 p-3 sm:p-5">
@@ -104,13 +139,13 @@ export default function SessionsScreen({ token, onCreate, onOpen }: Props) {
           <ErrorBanner message={error} onRetry={reload} />
         ) : (
           <DataTable
-            rows={rows}
+            rows={pager.slice}
             columns={columns}
             rowKey={(s) => String(s.id)}
             empty={loading ? "Memuat sesi..." : "Tidak ada sesi yang cocok."}
           />
         )}
-        <Pagination {...serverPager(data?.pagination, rows.length)} unit="data" onChange={setPage} />
+        {rows.length > 0 && <Pagination {...pager} unit="data" onChange={pager.setPage} />}
       </Card>
     </>
   );
@@ -126,8 +161,8 @@ function EmptyState() {
           </span>
           <h2 className="mt-3 text-xl font-bold text-slate-900 sm:text-2xl">Buat sesi skrining untuk memulai proses awal.</h2>
           <p className="mt-2 text-sm text-slate-500">
-            Satu sesi dapat diikuti banyak orang tua/wali sekaligus dari perangkat mana pun. Hasil semua siswa yang diisi
-            dengan kode yang sama akan terkumpul menjadi hasil sesi tersebut.
+            Setelah tombol &ldquo;Buat Sesi Skrining&rdquo; diklik, Anda akan langsung masuk ke form pembuatan sesi. Di sana Anda
+            bisa menentukan nama sesi, tanggal, kelas, dan pengaturan lainnya.
           </p>
         </div>
         <div className="flex h-32 items-center justify-center rounded-xl bg-slate-50 md:w-60">
