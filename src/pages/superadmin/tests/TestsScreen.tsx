@@ -8,7 +8,7 @@ import Modal from "../../../components/ui/Modal";
 import PageHeader from "../../../components/ui/PageHeader";
 import Pagination from "../../../components/ui/Pagination";
 import StartButton from "../../../components/ui/StartButton";
-import { useToast } from "../../../components/ui/Toast";
+import { notifyCorner as toast } from "../../../lib/notify";
 import { errorMessage } from "../../../lib/api";
 import { serverPager } from "../../../lib/serverPager";
 import { testLevelLabel } from "../../../lib/superadmin";
@@ -26,7 +26,6 @@ interface Props {
 }
 
 export default function TestsScreen({ token, onOpen }: Props) {
-  const toast = useToast();
   const [sort, setSort] = useState<{ key: SortKey; asc: boolean }>({ key: "level", asc: true });
   const [page, setPage] = useState(1);
   const [query, setQuery] = useState("");
@@ -60,12 +59,12 @@ export default function TestsScreen({ token, onOpen }: Props) {
     setBusy(true);
     try {
       await deleteTest(token, t.id);
-      toast.success("Tes skrining berhasil dihapus permanen.");
+      toast.success("Tes skrining berhasil dihapus permanen");
       setDeleting(null);
       if (rows.length === 1 && page > 1) setPage(page - 1);
       else reload();
     } catch (err) {
-      toast.error("Tes skrining gagal dihapus.", errorMessage(err));
+      toast.error("Tes skrining gagal dihapus. Terjadi kesalahan saat memproses penghapusan", errorMessage(err));
     } finally {
       setBusy(false);
     }
@@ -158,16 +157,15 @@ export default function TestsScreen({ token, onOpen }: Props) {
       )}
 
       {deleting && (
-        <Modal title="Hapus Tes Skrining?" onClose={() => setDeleting(null)} size="sm">
-          <p className="line-clamp-2 text-sm font-semibold text-slate-900" title={deleting.nama}>
+        <Modal title="Hapus Tes Skrining?" onClose={() => setDeleting(null)}>
+          <p className="truncate text-sm font-semibold text-slate-800" title={deleting.nama}>
             {deleting.nama}
           </p>
-          <p className="mt-2 text-sm text-slate-500">
-            Penghapusan bersifat permanen dan tidak dapat dibatalkan. Seluruh konfigurasi tes (pertanyaan, pemetaan, penilaian, dan interpretasi) akan ikut
-            terhapus. Tes yang sudah pernah dikerjakan siswa tidak dapat dihapus.
+          <p className="mt-3 text-sm leading-relaxed text-slate-500">
+            Penghapusan bersifat permanen dan tidak dapat dibatalkan. Seluruh konfigurasi tes skrining terkait akan ikut terhapus.
           </p>
-          <div className="mt-5 flex justify-end gap-2">
-            <button onClick={() => setDeleting(null)} className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50">
+          <div className="mt-6 flex justify-end gap-3">
+            <button onClick={() => setDeleting(null)} className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50">
               Batal
             </button>
             <button

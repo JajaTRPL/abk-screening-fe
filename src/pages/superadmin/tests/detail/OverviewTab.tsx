@@ -2,15 +2,15 @@ import { useState } from "react";
 import ActiveBadge from "../../../../components/ui/ActiveBadge";
 import ErrorBanner from "../../../../components/ui/ErrorBanner";
 import { Card, FormActions } from "../../../../components/ui/Form";
-import { useToast } from "../../../../components/ui/Toast";
+import { notifyCorner as toast } from "../../../../lib/notify";
 import { errorMessage } from "../../../../lib/api";
-import { COLORS, COLOR_ORDER, testLevelLabel } from "../../../../lib/superadmin";
+import { testLevelLabel } from "../../../../lib/superadmin";
 import { updateTestOverview } from "../../../../lib/testsApi";
 import TestInfoFields, { hasTestInfoError, type TestInfo } from "../TestInfoFields";
+import DomainDonut from "./DomainDonut";
 import type { TabProps } from "./TestDetailScreen";
 
 export default function OverviewTab({ token, test, onChanged }: TabProps) {
-  const toast = useToast();
   const [draft, setDraft] = useState<TestInfo | null>(null);
   const [touched, setTouched] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -36,19 +36,19 @@ export default function OverviewTab({ token, test, onChanged }: TabProps) {
         deskripsi: draft.deskripsi.trim(),
         aktif: draft.aktif,
       });
-      toast.success("Perubahan tes skrining berhasil disimpan.");
+      toast.success("Perubahan tes skrining berhasil disimpan");
       onChanged();
       setDraft(null);
     } catch (err) {
       setServerError(errorMessage(err));
-      toast.error("Perubahan tes skrining gagal disimpan.", errorMessage(err));
+      toast.error("Perubahan tes skrining gagal disimpan. Periksa kembali data yang dimasukkan", errorMessage(err));
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-2">
+    <div className="grid items-stretch gap-4 lg:grid-cols-2">
       <Card className="p-5">
         <div className="flex items-center justify-between">
           <h2 className="font-semibold text-slate-900">Detail Ringkasan Tes</h2>
@@ -79,7 +79,7 @@ export default function OverviewTab({ token, test, onChanged }: TabProps) {
           <dl className="mt-4 space-y-3 text-sm">
             <Item label="Nama Tes" value={test.nama} />
             <Item label="Level" value={testLevelLabel(test.level)} />
-            {test.domain && <Item label="Domain" value={test.domain.nama} />}
+            {test.domain && <Item label="Nama Domain" value={test.domain.nama} />}
             <Item label="Deskripsi" value={test.deskripsi || "-"} />
             <Item label="Jumlah Pertanyaan Aktif" value={`${test.jumlah_pertanyaan_aktif} Soal`} />
             <div>
@@ -97,25 +97,9 @@ export default function OverviewTab({ token, test, onChanged }: TabProps) {
         {perDomain.length === 0 ? (
           <p className="mt-4 text-sm text-slate-400">Belum ada pertanyaan. Tambahkan di tab Pertanyaan.</p>
         ) : (
-          <ul className="mt-4 space-y-3">
-            {perDomain.map((c, i) => (
-              <li key={c.kategori_id} className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                <div className="flex items-baseline justify-between gap-2 text-sm">
-                  <span className="font-medium text-slate-800">{c.nama_domain}</span>
-                  <span className="shrink-0 text-xs text-slate-500">{c.jumlah_soal} Soal</span>
-                </div>
-                <div className="mt-2 flex items-center gap-2">
-                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200">
-                    <div
-                      className={`h-full rounded-full ${COLORS[COLOR_ORDER[i % COLOR_ORDER.length]].bar}`}
-                      style={{ width: `${c.persentase}%` }}
-                    />
-                  </div>
-                  <span className="w-9 text-right text-xs text-slate-500">{Math.round(c.persentase)}%</span>
-                </div>
-              </li>
-            ))}
-          </ul>
+          <div className="mt-4">
+            <DomainDonut slices={perDomain.map((c) => ({ id: c.kategori_id, label: c.nama_domain, value: c.jumlah_soal }))} />
+          </div>
         )}
       </Card>
     </div>

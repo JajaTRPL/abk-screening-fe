@@ -1,4 +1,5 @@
 import { Field, Toggle, inputClass } from "../../../components/ui/Form";
+import { ChevronDownIcon } from "../../../components/ui/Icons";
 import { TEST_LEVELS, testLevelLabel, type TestLevel } from "../../../lib/superadmin";
 import type { Kategori } from "../../../lib/testsApi";
 
@@ -45,37 +46,59 @@ export default function TestInfoFields({
   const set = <K extends keyof TestInfo>(k: K, v: TestInfo[K]) => onChange({ ...value, [k]: v });
   const errors = showErrors ? testInfoErrors(value, creating) : null;
 
+  const namaField = (
+    <Field label="Nama Tes" htmlFor="test-nama" required error={errors?.nama} hint={creating ? "Maks. 150 karakter." : undefined}>
+      <textarea
+        id="test-nama"
+        rows={value.nama.length > 60 ? 2 : 1}
+        value={value.nama}
+        maxLength={150}
+        onChange={(e) => set("nama", e.target.value)}
+        placeholder="Masukkan nama tes..."
+        className={`${inputClass} resize-none`}
+      />
+    </Field>
+  );
+
   return (
     <>
+      {/* Saat edit, nama tes tampil paling atas; saat membuat tes, level dipilih dulu karena menentukan isian domain. */}
+      {!creating && namaField}
       <Field
         label="Level"
         htmlFor="test-level"
         required
         error={errors?.level}
+        hint={creating ? undefined : "Level tidak dapat diubah setelah tes dibuat."}
       >
-        <select
-          id="test-level"
-          title={creating ? undefined : "Level tidak dapat diubah setelah tes dibuat."}
-          value={value.level ?? ""}
-          disabled={!creating}
-          onChange={(e) =>
-            onChange({
-              ...value,
-              level: e.target.value ? (Number(e.target.value) as TestLevel) : null,
-              domainId: null,
-            })
-          }
-          className={`${inputClass} disabled:bg-slate-50 ${value.level === null ? "text-slate-400" : ""}`}
-        >
-          <option value="" disabled>
-            Pilih Level Tes
-          </option>
-          {TEST_LEVELS.map((l) => (
-            <option key={l} value={l} className="text-slate-900">
-              {testLevelLabel(l)}
+        <div className="relative">
+          <select
+            id="test-level"
+            title={creating ? undefined : "Level tidak dapat diubah setelah tes dibuat."}
+            value={value.level ?? ""}
+            disabled={!creating}
+            onChange={(e) =>
+              onChange({
+                ...value,
+                level: e.target.value ? (Number(e.target.value) as TestLevel) : null,
+                domainId: null,
+              })
+            }
+            className={`${inputClass.replace("text-slate-900", value.level === null ? "text-slate-400" : "text-slate-900")} appearance-none pr-10 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500`}
+          >
+            <option value="" disabled>
+              Pilih Level Tes
             </option>
-          ))}
-        </select>
+            {TEST_LEVELS.map((l) => (
+              <option key={l} value={l} className="text-slate-900">
+                {testLevelLabel(l)}
+              </option>
+            ))}
+          </select>
+          {creating && (
+            <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-slate-500" />
+          )}
+        </div>
       </Field>
       {creating && value.level === 2 && (
         <Field label="Nama Domain" htmlFor="test-domain" required error={errors?.domain}>
@@ -96,17 +119,7 @@ export default function TestInfoFields({
           </select>
         </Field>
       )}
-      <Field label="Nama Tes" htmlFor="test-nama" required error={errors?.nama} hint="Maks. 150 karakter.">
-        <textarea
-          id="test-nama"
-          rows={value.nama.length > 60 ? 2 : 1}
-          value={value.nama}
-          maxLength={150}
-          onChange={(e) => set("nama", e.target.value)}
-          placeholder="Masukkan nama tes..."
-          className={`${inputClass} resize-none`}
-        />
-      </Field>
+      {creating && namaField}
       <Field label="Deskripsi" htmlFor="test-desc" required error={errors?.deskripsi}>
         <textarea
           id="test-desc"

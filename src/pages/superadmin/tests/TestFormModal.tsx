@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { FormActions } from "../../../components/ui/Form";
 import Modal from "../../../components/ui/Modal";
-import { useToast } from "../../../components/ui/Toast";
+import { notifyCorner as toast } from "../../../lib/notify";
 import { errorMessage } from "../../../lib/api";
 import { createTest, fetchKategori } from "../../../lib/testsApi";
 import { useApi } from "../../../lib/useApi";
@@ -15,7 +15,6 @@ interface Props {
 }
 
 export default function TestFormModal({ token, onClose, onSaved }: Props) {
-  const toast = useToast();
   const [info, setInfo] = useState<TestInfo>({ nama: "", level: null, deskripsi: "", aktif: true, domainId: null });
   const [touched, setTouched] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -34,10 +33,10 @@ export default function TestFormModal({ token, onClose, onSaved }: Props) {
         aktif: info.aktif,
         ...(info.level === 2 ? { kategori_asesmen_id: info.domainId! } : {}),
       });
-      toast.success("Tes skrining berhasil ditambahkan.");
+      toast.success("Tes skrining berhasil ditambahkan");
       onSaved(created.id);
     } catch (err) {
-      toast.error("Tes skrining gagal ditambahkan.", errorMessage(err));
+      toast.error("Tes skrining gagal ditambahkan. Periksa kembali data yang dimasukkan", errorMessage(err));
       setSaving(false);
     }
   }
