@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { SessionCard, primaryButtonClass, sessionInputClass } from "../../components/layout/SessionShell";
+import { InfoIcon } from "../../components/ui/Icons";
 import PlayIllustration from "../../components/ui/PlayIllustration";
 import { errorMessage } from "../../lib/api";
 import { validasiSesi, type SesiPublik } from "../../lib/publicApi";
@@ -31,17 +32,19 @@ export default function JoinScreen({ onBack, onFound }: Props) {
     }
   }
 
-  return (
-    <form onSubmit={submit} noValidate className="w-full max-w-xl">
-      <SessionCard className="max-w-xl text-center">
-        <PlayIllustration className="mx-auto h-auto w-full max-w-md" />
+  const lengkap = kode.length === 6;
 
-        <h1 className="mt-8 text-2xl font-bold text-slate-900 sm:text-3xl">Ikuti Skrining</h1>
-        <p className="mt-3 leading-relaxed text-slate-500">
+  return (
+    <form onSubmit={submit} noValidate className="w-full max-w-md">
+      <SessionCard className="max-w-md text-center">
+        <PlayIllustration className="mx-auto h-auto w-full max-w-xs" />
+
+        <h1 className="mt-5 text-xl font-bold text-slate-900">Ikuti Skrining</h1>
+        <p className="mt-1.5 text-sm leading-relaxed text-slate-500">
           Masukkan kode sesi yang diberikan oleh pihak sekolah untuk mengisi skrining bagi anak Anda
         </p>
 
-        <label htmlFor="join-kode" className="mt-10 block text-left text-sm font-semibold text-slate-600">
+        <label htmlFor="join-kode" className="mt-6 block text-left text-xs font-medium text-slate-700">
           Kode Sesi
         </label>
         <input
@@ -54,17 +57,29 @@ export default function JoinScreen({ onBack, onFound }: Props) {
             setKode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""));
             setError(null);
           }}
-          placeholder="ABC123"
-          className={`${sessionInputClass} mt-2 py-5 text-center text-3xl font-bold tracking-wider`}
+          placeholder="Masukkan Kode Sesi"
+          className={`${sessionInputClass} mt-1.5 py-3 text-center ${kode ? "text-lg font-bold tracking-widest" : "text-base"}`}
         />
         {error && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-left text-sm text-red-700">{error}</p>}
 
-        <button type="submit" disabled={checking} className={`${primaryButtonClass} mt-5 w-full py-4 text-lg`}>
+        {/* Tombol aktif setelah 6 karakter kode terisi. */}
+        <button type="submit" disabled={!lengkap || checking} className={`${primaryButtonClass} mt-3 w-full`}>
           {checking ? "Memeriksa kode..." : "Gabung Sesi"}
         </button>
+
+        <div className="mt-6 flex gap-2.5 rounded-xl bg-[#EAF0FE] p-4 text-left">
+          <InfoIcon className="mt-0.5 h-4 w-4 shrink-0 text-[#3159DB]" />
+          <div>
+            <p className="text-xs font-semibold text-slate-900">Perlu Diketahui</p>
+            <p className="mt-1 text-xs leading-relaxed text-slate-600">
+              Skrining ini merupakan pemeriksaan awal, <strong>bukan diagnosis</strong>. Hasil skrining tidak menggantikan asesmen
+              oleh psikolog atau dokter.
+            </p>
+          </div>
+        </div>
       </SessionCard>
 
-      <button type="button" onClick={onBack} className="mx-auto mt-6 block text-sm text-slate-500 hover:text-slate-700">
+      <button type="button" onClick={onBack} className="mx-auto mt-5 block text-xs text-slate-500 hover:text-slate-700">
         ← Kembali ke halaman masuk
       </button>
     </form>

@@ -16,17 +16,17 @@ export default function ChildConfirmScreen({ anak, onBack, onConfirm }: Props) {
         title="Konfirmasi Data Anak"
         description="Pastikan anak yang dipilih sudah sesuai sebelum melanjutkan pengisian skrining"
       />
-      <div className="mt-8 space-y-6">
+      <div className="mt-6 space-y-4">
         <ReadonlyField label="Nama Lengkap" value={anak.nama} />
         <ReadonlyField label="Kelas" value={anak.kelas} />
       </div>
       {selesai && (
-        <p className="mt-6 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+        <p className="mt-5 rounded-lg bg-emerald-50 px-4 py-3 text-xs text-emerald-800">
           Skrining untuk anak ini pada sesi ini sudah selesai diisi. Hubungi pihak sekolah bila ada kekeliruan.
         </p>
       )}
       {anak.status_percobaan === "sedang_berjalan" && (
-        <p className="mt-6 rounded-lg bg-brand-50 px-4 py-3 text-sm text-brand-700">
+        <p className="mt-5 rounded-lg bg-brand-50 px-4 py-3 text-xs text-brand-700">
           Pengisian untuk anak ini sudah pernah dimulai. Anda akan melanjutkan dari jawaban yang tersimpan.
         </p>
       )}

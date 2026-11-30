@@ -15,7 +15,7 @@ export default function SessionConfirmScreen({ sesi, onBack, onConfirm }: Props)
         title="Konfirmasi Sesi"
         description="Pastikan informasi sesi berikut sesuai dengan informasi yang diberikan oleh pihak sekolah"
       />
-      <div className="mt-8 space-y-6">
+      <div className="mt-6 space-y-4">
         <ReadonlyField label="Nama Sekolah" value={sesi.sekolah.nama} />
         <ReadonlyField label="NPSN" value={sesi.sekolah.npsn} />
         <ReadonlyField label="Nama Sesi" value={sesi.nama} />

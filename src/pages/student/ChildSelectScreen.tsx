@@ -57,7 +57,7 @@ export default function ChildSelectScreen({ kode, initial, onBack, onSelect }: P
     <SessionCard>
       <CardHeading title="Pilih Data Anak" description="Ketik dan pilih data anak yang akan mengikuti skrining pada sesi ini" />
 
-      <div className="mt-8">
+      <div className="mt-6">
         <SessionField label="Nama Lengkap" htmlFor="child-search">
           <input
             id="child-search"
@@ -68,19 +68,23 @@ export default function ChildSelectScreen({ kode, initial, onBack, onSelect }: P
               setQuery(e.target.value);
               setSelected(null);
             }}
-            placeholder={`Ketik minimal ${MIN_HURUF} huruf nama anak`}
+            placeholder="Cari nama anak Anda..."
             className={`${sessionInputClass} bg-white`}
           />
         </SessionField>
+        {/* Pencarian baru berjalan setelah beberapa huruf; beri tahu bila belum cukup. */}
+        {q.length > 0 && q.length < MIN_HURUF && (
+          <p className="mt-1.5 text-xs text-slate-400">Ketik minimal {MIN_HURUF} huruf nama anak.</p>
+        )}
 
-        {q.length >= MIN_HURUF && !selected && (
-          <div className="mt-3 rounded-lg border border-slate-200 bg-white p-3">
+        {q.length >= MIN_HURUF && (
+          <div className="mt-3 rounded-lg border border-slate-200 bg-white p-2">
             {error ? (
-              <p className="px-3 py-2 text-sm text-red-700">{error}</p>
+              <p className="px-3 py-2 text-xs text-red-700">{error}</p>
             ) : loading && matches.length === 0 ? (
-              <p className="px-3 py-2 text-sm text-slate-500">Mencari...</p>
+              <p className="px-3 py-2 text-xs text-slate-500">Mencari...</p>
             ) : matches.length === 0 ? (
-              <p className="px-3 py-2 text-sm text-slate-500">
+              <p className="px-3 py-2 text-xs text-slate-500">
                 Data anak tidak ditemukan. Periksa ejaan nama atau hubungi pihak sekolah.
               </p>
             ) : (
@@ -90,14 +94,16 @@ export default function ChildSelectScreen({ kode, initial, onBack, onSelect }: P
                     <button
                       type="button"
                       role="option"
-                      aria-selected={false}
+                      aria-selected={selected?.id === c.id}
                       onClick={() => {
                         setSelected(c);
                         setQuery(c.nama);
                       }}
-                      className="flex w-full items-center justify-between gap-3 rounded-md px-4 py-3 text-left text-slate-700 transition hover:bg-slate-50"
+                      className={`flex w-full items-center justify-between gap-3 rounded-md px-3 py-2.5 text-left text-sm transition ${
+                        selected?.id === c.id ? "bg-[#EAF0FE] font-semibold text-slate-900" : "text-slate-700 hover:bg-slate-50"
+                      }`}
                     >
-                      {c.nama} — Kelas {c.kelas}
+                      {c.nama}, Kelas {c.kelas}
                     </button>
                   </li>
                 ))}
@@ -106,11 +112,6 @@ export default function ChildSelectScreen({ kode, initial, onBack, onSelect }: P
           </div>
         )}
 
-        {selected && (
-          <p className="mt-3 rounded-lg bg-brand-50 px-4 py-3 font-semibold text-slate-900">
-            {selected.nama} — Kelas {selected.kelas}
-          </p>
-        )}
       </div>
 
       <SessionActions onBack={onBack} disabled={!selected} onSubmit={() => selected && onSelect(selected)} />
