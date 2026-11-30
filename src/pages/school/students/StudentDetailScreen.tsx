@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import InfoStrip from "../../../components/school/InfoStrip";
 import DataTable, { LinkButton, type Column } from "../../../components/ui/DataTable";
 import ErrorBanner from "../../../components/ui/ErrorBanner";
@@ -6,6 +7,7 @@ import { ArrowLeftIcon, CheckCircleIcon, ClockIcon } from "../../../components/u
 import PageHeader from "../../../components/ui/PageHeader";
 import { formatTanggalPanjang } from "../../../lib/school";
 import { JENIS_KELAMIN, fetchSiswaDetail, type RiwayatSkrining, type SiswaDto } from "../../../lib/schoolApi";
+import { notifyCorner as toast } from "../../../lib/notify";
 import { useApi } from "../../../lib/useApi";
 
 interface Props {
@@ -21,6 +23,11 @@ interface Props {
 
 export default function StudentDetailScreen({ token, siswaId, notice, backLabel, onBack, onEdit, onViewResult }: Props) {
   const { data: s, error, reload } = useApi((signal) => fetchSiswaDetail(token, siswaId, signal), [token, siswaId]);
+
+  // Pesan sukses dari halaman sebelumnya (mis. data siswa diubah) tampil sebagai toast.
+  useEffect(() => {
+    if (notice) toast.success(notice);
+  }, [notice]);
 
   const back = (
     <button onClick={onBack} className="mb-4 inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-800">
@@ -95,8 +102,6 @@ export default function StudentDetailScreen({ token, siswaId, notice, backLabel,
         }
       />
 
-      {notice && <p className="mt-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</p>}
-
       <div className="mt-6">
         <InfoStrip
           items={[
@@ -112,7 +117,7 @@ export default function StudentDetailScreen({ token, siswaId, notice, backLabel,
       <Card className="mt-4 p-3 sm:p-5">
         <h2 className="px-1 pb-4 text-sm font-bold text-slate-900">Riwayat Skrining</h2>
         <DataTable rows={riwayat} columns={columns} rowKey={(r) => String(r.hasil_id)} empty="Siswa ini belum pernah mengikuti skrining." />
-        {riwayat.length > 0 && <p className="px-1 pt-3 text-xs text-slate-400">Detail hasil dan rekomendasi tersedia di menu Hasil Skrining.</p>}
+        {riwayat.length > 0 && <p className="px-1 pt-3 text-xs text-slate-400">Detail hasil dan rekomendasi bisa dilihat di menu Hasil Skrining.</p>}
       </Card>
     </>
   );

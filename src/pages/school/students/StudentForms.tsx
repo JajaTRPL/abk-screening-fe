@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Card, Field, inputClass } from "../../../components/ui/Form";
-import { ArrowLeftIcon } from "../../../components/ui/Icons";
+import { ArrowLeftIcon, ChevronDownIcon } from "../../../components/ui/Icons";
 import PageHeader from "../../../components/ui/PageHeader";
 import { useApi } from "../../../lib/useApi";
 import Modal, { ConfirmDialog } from "../../../components/ui/Modal";
@@ -113,6 +113,19 @@ export function KelasFormModal({
 const pageInput =
   "w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#3159DB] focus:ring-4 focus:ring-[#3159DB]/15";
 
+/** Select dengan panah kustom; teks abu-abu selama belum dipilih. */
+const selectClass = (value: string | number) =>
+  `${pageInput.replace("text-slate-900", value === "" ? "text-slate-400" : "text-slate-900")} appearance-none pr-10`;
+
+function SelectWrap({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="relative">
+      {children}
+      <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-slate-500" />
+    </div>
+  );
+}
+
 /** Halaman tambah (siswa = null) atau ubah data siswa. */
 export function StudentFormScreen({
   token,
@@ -120,11 +133,14 @@ export function StudentFormScreen({
   kelasList: initialKelas,
   defaultKelasId,
   backLabel,
+  schoolName,
   onBack,
   onSaved,
   onDeleted,
 }: {
   token: string;
+  /** Nama sekolah untuk subjudul, mis. "SDN Sukamaju 01". */
+  schoolName?: string;
   siswa: SiswaDto | null;
   /** Daftar kelas yang sudah dimuat halaman sebelumnya; dimuat ulang di sini agar selalu lengkap. */
   kelasList: KelasDto[];
@@ -144,6 +160,8 @@ export function StudentFormScreen({
     ...kelasTambahan.filter((k) => !(kelasReq.data ?? initialKelas).some((x) => x.id === k.id)),
   ];
   const [kelasBaruOpen, setKelasBaruOpen] = useState(false);
+  /** Id kelas yang baru dibuat dari form ini, untuk keterangan di bawah pilihan kelas. */
+  const [kelasBaruId, setKelasBaruId] = useState<number | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [nama, setNama] = useState(siswa?.nama ?? "");
   const [nisn, setNisn] = useState(siswa?.nisn ?? "");
@@ -189,6 +207,18 @@ export function StudentFormScreen({
 
   const err = (k: keyof typeof errors) => (touched ? errors[k] : null);
 
+  // Nama kelas saja ("5A"); tahun ajaran ditambahkan hanya bila ada nama kelas yang sama di tahun lain.
+  const labelKelas = (k: KelasDto) => (kelasList.filter((x) => x.nama === k.nama).length > 1 ? `${k.nama} (${k.tahun_ajaran})` : k.nama);
+  const terpilih = kelasList.find((k) => k.id === kelasId);
+  const kelasHint =
+    terpilih && kelasBaruId === terpilih.id
+      ? `Kelas ${terpilih.nama} baru ditambahkan dan langsung terpilih.`
+      : siswa
+        ? `Kelas siswa saat ini. Pilihan kelas: ${kelasList.map(labelKelas).join(", ")}.`
+        : terpilih && defaultKelasId === terpilih.id
+          ? `Kelas ${terpilih.nama} terisi otomatis dari halaman detail kelas.`
+          : "Pilih kelas yang sudah ada, atau pilih + Tambah Kelas Baru.";
+
   return (
     <form onSubmit={submit} noValidate>
       <button type="button" onClick={onBack} className="mb-4 inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-800">
@@ -197,7 +227,7 @@ export function StudentFormScreen({
       </button>
       <PageHeader
         title={siswa ? "Edit Data Siswa" : "Tambah Siswa"}
-        subtitle={siswa ? "Perbarui data siswa yang terdaftar di sekolah Anda." : "Lengkapi data siswa yang terdaftar di sekolah Anda."}
+        subtitle={`Lengkapi data siswa yang terdaftar di ${schoolName || "sekolah Anda"}.`}
       />
 
       <Card className="mt-6 max-w-xl space-y-5 p-5 sm:p-6">
@@ -235,8 +265,9 @@ export function StudentFormScreen({
           htmlFor="stu-kelas"
           required
           error={kelasBaruOpen ? null : err("kelas")}
-          hint={kelasBaruOpen ? undefined : "Pilih kelas yang sudah ada, atau pilih + Tambah Kelas Baru."}
+          hint={kelasBaruOpen ? undefined : kelasHint}
         >
+          <SelectWrap>
           <select
             id="stu-kelas"
             value={kelasBaruOpen ? "baru" : kelasId}
@@ -247,17 +278,19 @@ export function StudentFormScreen({
               }
               setKelasBaruOpen(false);
               setKelasId(e.target.value ? Number(e.target.value) : "");
+              setKelasBaruId(null);
             }}
-            className={pageInput}
+            className={selectClass(kelasBaruOpen ? "baru" : kelasId)}
           >
             <option value="">{kelasList.length === 0 ? "Belum ada kelas" : "Pilih kelas"}</option>
             {kelasList.map((k) => (
-              <option key={k.id} value={k.id}>
-                {k.nama} ({k.tahun_ajaran})
+              <option key={k.id} value={k.id} className="text-slate-900">
+                {labelKelas(k)}
               </option>
             ))}
             <option value="baru">+ Tambah Kelas Baru</option>
           </select>
+          </SelectWrap>
           {kelasBaruOpen && (
             <KelasBaruInline
               token={token}
@@ -265,6 +298,7 @@ export function StudentFormScreen({
               onCreated={(k) => {
                 setKelasTambahan((prev) => [...prev, k]);
                 setKelasId(k.id);
+                setKelasBaruId(k.id);
                 setKelasBaruOpen(false);
                 kelasReq.reload();
               }}
@@ -272,19 +306,21 @@ export function StudentFormScreen({
           )}
         </Field>
         <Field label="Jenis Kelamin" htmlFor="stu-jk" required error={err("jk")} hint="Pilih Laki-laki atau Perempuan.">
-          <select id="stu-jk" value={jk} onChange={(e) => setJk(e.target.value as JenisKelamin | "")} className={pageInput}>
+          <SelectWrap>
+          <select id="stu-jk" value={jk} onChange={(e) => setJk(e.target.value as JenisKelamin | "")} className={selectClass(jk)}>
             <option value="">Pilih jenis kelamin</option>
             {(Object.keys(JENIS_KELAMIN) as JenisKelamin[]).map((k) => (
-              <option key={k} value={k}>
+              <option key={k} value={k} className="text-slate-900">
                 {JENIS_KELAMIN[k]}
               </option>
             ))}
           </select>
+          </SelectWrap>
         </Field>
         {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       </Card>
 
-      <div className="mt-6 flex gap-3">
+      <div className="mt-6 flex max-w-xl gap-3">
         <button type="button" onClick={onBack} className="rounded-lg border border-slate-200 bg-white px-5 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-50">
           Batal
         </button>
@@ -348,7 +384,7 @@ function KelasBaruInline({ token, onCancel, onCreated }: { token: string; onCanc
   }
 
   return (
-    <div className="mt-2 rounded-xl border border-slate-100 bg-slate-50 p-3">
+    <div className="mt-2 rounded-xl border border-slate-200 bg-slate-50 p-4">
       <label htmlFor="kls-baru" className="block text-xs font-medium text-slate-700">
         Nama Kelas Baru
       </label>
@@ -371,16 +407,17 @@ function KelasBaruInline({ token, onCancel, onCreated }: { token: string; onCanc
         className={`${pageInput} mt-1.5`}
       />
       {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
-      <div className="mt-2 flex gap-2">
-        <button type="button" onClick={() => void tambah()} disabled={saving} className="rounded-lg bg-[#3159DB] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#2849b8] disabled:opacity-60">
+      <div className="mt-3 flex gap-2">
+        <button type="button" onClick={() => void tambah()} disabled={saving} className="rounded-lg bg-[#3159DB] px-4 py-2 text-sm font-semibold text-white hover:bg-[#2849b8] disabled:opacity-60">
           {saving ? "Menambahkan..." : "Tambahkan Kelas"}
         </button>
-        <button type="button" onClick={onCancel} className="rounded-lg px-3 py-1.5 text-xs font-medium text-slate-500 hover:bg-white">
+        <button type="button" onClick={onCancel} className="rounded-lg px-3 py-2 text-sm font-medium text-slate-500 hover:bg-white">
           Batal
         </button>
       </div>
       <p className="mt-2 text-[11px] text-slate-400">
-        Kelas dibuat untuk tahun ajaran {tahunAjaranSekarang()} dan langsung dipilih. Data siswa belum tersimpan sampai Anda menekan Simpan Siswa.
+        Setelah tersimpan, kelas {key || "baru"} langsung terpilih untuk siswa ini (tahun ajaran {tahunAjaranSekarang()}). Data siswa
+        belum disimpan sampai Anda menekan Simpan Siswa.
       </p>
     </div>
   );

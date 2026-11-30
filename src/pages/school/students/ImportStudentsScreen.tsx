@@ -12,6 +12,8 @@ import { readXlsx, writeXlsx } from "../../../lib/xlsx";
 interface Props {
   token: string;
   backLabel: string;
+  /** Nama sekolah untuk teks konfirmasi dan hasil, mis. "SDN Sukamaju 01". */
+  schoolName?: string;
   onBack: () => void;
   /** Selesai impor; kembali ke Kelola Siswa. */
   onDone: () => void;
@@ -25,7 +27,14 @@ interface ImportResult {
   gagal: { nama: string; alasan: string }[];
   dilewati: ImportRow[];
   perKelas: { nama: string; jumlah: number }[];
+  namaFile: string;
+  /** Jumlah siswa dan kelas sekolah setelah impor; null bila gagal dimuat. */
+  total: { siswa: number; kelas: number } | null;
 }
+
+/** "A, B, dan C" */
+const daftar = (xs: string[]) =>
+  xs.length <= 2 ? xs.join(" dan ") : `${xs.slice(0, -1).join(", ")}, dan ${xs[xs.length - 1]}`;
 
 const btnPrimary =
   "rounded-lg bg-[#3159DB] px-5 py-2 text-sm font-semibold text-white transition hover:bg-[#2849b8] disabled:cursor-not-allowed disabled:opacity-60";
@@ -79,7 +88,8 @@ function unduhTemplate() {
   URL.revokeObjectURL(url);
 }
 
-export default function ImportStudentsScreen({ token, backLabel, onBack, onDone }: Props) {
+export default function ImportStudentsScreen({ token, backLabel, schoolName, onBack, onDone }: Props) {
+  const sekolah = schoolName || "sekolah";
   const [step, setStep] = useState<Step>("upload");
   const [file, setFile] = useState<File | null>(null);
   const [rows, setRows] = useState<ImportRow[]>([]);
@@ -142,7 +152,14 @@ export default function ImportStudentsScreen({ token, backLabel, onBack, onDone 
       }
     }
 
+    // Total sesudah impor untuk ringkasan; kegagalan memuat tidak menggagalkan hasil impor.
+    const total = await fetchKelas(token)
+      .then((ks) => ({ siswa: ks.reduce((n, k) => n + k.jumlah_siswa, 0), kelas: ks.length }))
+      .catch(() => null);
+
     setResult({
+      namaFile: file?.name ?? "file",
+      total,
       ditambahkan: valid.length - gagal.length,
       kelasBaru,
       gagal,
@@ -154,7 +171,7 @@ export default function ImportStudentsScreen({ token, backLabel, onBack, onDone 
     window.scrollTo({ top: 0 });
   }
 
-  if (step === "result" && result) return <ResultStep result={result} onDone={onDone} />;
+  if (step === "result" && result) return <ResultStep result={result} sekolah={sekolah} onDone={onDone} />;
 
   if (step === "validate") {
     const valid = rows.filter((r) => r.masalah.length === 0);
@@ -173,8 +190,8 @@ export default function ImportStudentsScreen({ token, backLabel, onBack, onDone 
 
         {kelasBaru.length > 0 && (
           <Note className="mt-4">
-            {kelasBaru.length} kelas baru ({kelasBaru.map((k) => k.nama).join(", ")}) akan dibuat untuk tahun ajaran {tahunAjaranSekarang()} setelah
-            konfirmasi impor. Pastikan penulisan kelas sudah benar agar tidak terbentuk kelas ganda.
+            {kelasBaru.length} kelas baru ({kelasBaru.map((k) => k.nama).join(", ")}) akan dibuat hanya setelah konfirmasi impor (tahun ajaran{" "}
+            {tahunAjaranSekarang()}). Pastikan penulisan kelas sudah benar agar tidak terbentuk kelas ganda.
           </Note>
         )}
 
@@ -250,9 +267,9 @@ export default function ImportStudentsScreen({ token, backLabel, onBack, onDone 
         {confirm && (
           <Modal
             title="Konfirmasi impor siswa?"
-            description={`${valid.length} siswa akan diimpor${kelasBaru.length ? ` dan ${kelasBaru.length} kelas baru akan dibuat` : ""}. ${
-              bermasalah ? `${bermasalah} baris bermasalah tidak akan diimpor.` : ""
-            }`}
+            description={`${valid.length} siswa akan diimpor ke ${sekolah}${
+              kelasBaru.length ? ` dan ${kelasBaru.length} kelas baru (${kelasBaru.map((k) => k.nama).join(", ")}) akan dibuat` : ""
+            }.${bermasalah ? ` ${bermasalah} baris bermasalah tidak akan diimpor.` : ""}`}
             onClose={() => setConfirm(false)}
             size="sm"
           >
@@ -384,7 +401,7 @@ function UploadStep({
           Siswa dikelompokkan mengikuti kolom Kelas pada file. Kelas yang belum ada akan dibuat otomatis setelah konfirmasi impor, jadi tidak perlu
           membuat kelas terlebih dahulu.
         </Note>
-        {file && <p className="mt-3 text-xs text-slate-500">File siap diperiksa. Tekan Lanjutkan untuk melihat pratinjau data siswa dan kelas yang terbaca.</p>}
+        {file && <p className="mt-3 text-xs text-slate-500">File telah dipilih. Tekan Lanjutkan untuk memeriksa data; belum ada siswa atau kelas yang disimpan.</p>}
         {error && <ErrorBanner message={error} className="mt-4" />}
       </Card>
 
@@ -402,26 +419,27 @@ function UploadStep({
   );
 }
 
-function ResultStep({ result, onDone }: { result: ImportResult; onDone: () => void }) {
-  const { ditambahkan, kelasBaru, gagal, dilewati, perKelas } = result;
+function ResultStep({ result, sekolah, onDone }: { result: ImportResult; sekolah: string; onDone: () => void }) {
+  const { ditambahkan, kelasBaru, gagal, dilewati, perKelas, namaFile, total } = result;
   const sukses = ditambahkan > 0;
   const tidakDisimpan = dilewati.length + gagal.length;
   return (
     <>
-      <PageHeader title="Hasil Impor Data Siswa" subtitle="Ringkasan data siswa yang telah diimpor ke sekolah." />
+      <PageHeader title="Hasil Impor Data Siswa" subtitle={`Impor data ${namaFile} ke ${sekolah} telah selesai.`} />
 
       <Card className="mt-6 p-5">
         <span
           className={`inline-block rounded-md px-2 py-0.5 text-xs font-semibold ${
-            sukses ? (tidakDisimpan ? "bg-orange-50 text-orange-700" : "bg-emerald-50 text-emerald-700") : "bg-red-50 text-red-700"
+            sukses ? (gagal.length ? "bg-orange-50 text-orange-700" : "bg-emerald-50 text-emerald-700") : "bg-red-50 text-red-700"
           }`}
         >
-          ● {sukses ? (tidakDisimpan ? "Impor Sebagian Berhasil" : "Impor Berhasil") : "Impor Gagal"}
+          {/* Baris bermasalah sudah dikecualikan sejak validasi, jadi impor tetap "berhasil" bila semua data valid tersimpan. */}
+          ● {sukses ? (gagal.length ? "Impor Sebagian Berhasil" : "Impor Berhasil") : "Impor Gagal"}
         </span>
         <h2 className="mt-3 text-base font-bold text-slate-900">{ditambahkan} siswa berhasil ditambahkan</h2>
         {perKelas.length > 0 && (
           <p className="mt-1 text-xs text-slate-500">
-            Siswa telah diimpor sesuai kelas pada file: {perKelas.map((k) => `${k.nama} +${k.jumlah} siswa`).join(", ")}.
+            Data telah disimpan sesuai kelas pada file: {daftar(perKelas.map((k) => `${k.nama} +${k.jumlah} siswa`))}.
           </p>
         )}
       </Card>
@@ -453,6 +471,13 @@ function ResultStep({ result, onDone }: { result: ImportResult; onDone: () => vo
             ))}
           </ul>
         </Card>
+      )}
+
+      {total && (
+        <p className="mt-4 text-xs text-slate-400">
+          Total setelah impor: {total.siswa} siswa di {total.kelas} kelas.
+          {tidakDisimpan > 0 ? " Tidak ada data bermasalah yang disimpan." : ""}
+        </p>
       )}
 
       <button onClick={onDone} className={`mt-6 ${btnPrimary}`}>

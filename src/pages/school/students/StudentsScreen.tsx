@@ -2,14 +2,12 @@ import { useEffect, useState } from "react";
 import StatCard from "../../../components/school/StatCard";
 import ErrorBanner from "../../../components/ui/ErrorBanner";
 import { Card } from "../../../components/ui/Form";
-import DataTable, { LinkButton, type Column } from "../../../components/ui/DataTable";
-import { ArrowRightIcon, FolderIcon, PlusIcon, SearchIcon, UsersIcon } from "../../../components/ui/Icons";
+import { ArrowRightIcon, FolderIcon, UsersIcon } from "../../../components/ui/Icons";
 import { ConfirmDialog } from "../../../components/ui/Modal";
 import PageHeader from "../../../components/ui/PageHeader";
 import { errorMessage } from "../../../lib/api";
-import Pagination from "../../../components/ui/Pagination";
-import { JENIS_KELAMIN, deleteKelas, fetchKelas, fetchSiswa, type KelasDto, type SiswaDto } from "../../../lib/schoolApi";
-import { serverPager } from "../../../lib/serverPager";
+import { notifyCorner as toast } from "../../../lib/notify";
+import { deleteKelas, fetchKelas, type KelasDto } from "../../../lib/schoolApi";
 import { useApi } from "../../../lib/useApi";
 import { KelasFormModal } from "./StudentForms";
 
@@ -18,20 +16,21 @@ interface Props {
   /** Pesan sukses dari halaman sebelumnya, mis. setelah menambah siswa. */
   initialNotice?: string;
   onOpenClass: (kelas: KelasDto) => void;
-  onOpenStudent: (siswa: SiswaDto) => void;
   onAddStudent: (kelasList: KelasDto[]) => void;
   onImport: () => void;
 }
 
-type Notice = { ok: boolean; text: string } | null;
-
 const btnPrimary = "rounded-lg bg-[#3159DB] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#2849b8]";
 
-export default function StudentsScreen({ token, initialNotice, onOpenClass, onOpenStudent, onAddStudent, onImport }: Props) {
+export default function StudentsScreen({ token, initialNotice, onOpenClass, onAddStudent, onImport }: Props) {
   const { data, loading, error, reload } = useApi((signal) => fetchKelas(token, signal), [token]);
   const [editingKelas, setEditingKelas] = useState<KelasDto | "new" | null>(null);
   const [deletingKelas, setDeletingKelas] = useState<KelasDto | null>(null);
-  const [notice, setNotice] = useState<Notice>(initialNotice ? { ok: true, text: initialNotice } : null);
+  // Pesan dari halaman sebelumnya (mis. siswa berhasil ditambah) tampil sebagai toast.
+  useEffect(() => {
+    if (initialNotice) toast.success(initialNotice);
+  }, [initialNotice]);
+  const setNotice = (n: { ok: boolean; text: string }) => (n.ok ? toast.success(n.text) : toast.error(n.text));
 
   const kelas = data ?? [];
   const totalSiswa = kelas.reduce((n, k) => n + k.jumlah_siswa, 0);
@@ -73,8 +72,7 @@ export default function StudentsScreen({ token, initialNotice, onOpenClass, onOp
           !kosong && (
             <div className="flex flex-wrap gap-2">
               {importButton}
-              <button onClick={tambahSiswa} className={`inline-flex items-center gap-1.5 ${btnPrimary}`}>
-                <PlusIcon className="h-4 w-4" />
+              <button onClick={tambahSiswa} className={btnPrimary}>
                 Tambah Siswa
               </button>
             </div>
@@ -82,11 +80,6 @@ export default function StudentsScreen({ token, initialNotice, onOpenClass, onOp
         }
       />
 
-      {notice && (
-        <p className={`mt-4 whitespace-pre-line rounded-lg px-4 py-3 text-sm ${notice.ok ? "bg-emerald-50 text-emerald-800" : "bg-orange-50 text-orange-800"}`}>
-          {notice.text}
-        </p>
-      )}
       {error && <ErrorBanner message={error} onRetry={reload} className="mt-4" />}
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2">
@@ -110,17 +103,9 @@ export default function StudentsScreen({ token, initialNotice, onOpenClass, onOp
         </Card>
       )}
 
-      {!kosong && <StudentSearch token={token} onOpenStudent={onOpenStudent} />}
-
       {(!kosong || kelas.length > 0) && (
         <Card className="mt-4 p-4 sm:p-5">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-sm font-bold text-slate-900">Daftar Kelas</h2>
-            <button onClick={() => setEditingKelas("new")} className="inline-flex items-center gap-1 text-xs font-semibold text-[#3159DB] hover:underline">
-              <PlusIcon className="h-3.5 w-3.5" />
-              Tambah Kelas
-            </button>
-          </div>
+          <h2 className="text-sm font-bold text-slate-900">Daftar Kelas</h2>
           {kelas.length === 0 ? (
             <p className="py-10 text-center text-sm text-slate-400">{loading ? "Memuat kelas..." : "Belum ada kelas."}</p>
           ) : (
@@ -130,8 +115,8 @@ export default function StudentsScreen({ token, initialNotice, onOpenClass, onOp
                   <button onClick={() => onOpenClass(k)} className="flex w-full items-center justify-between gap-4 px-4 py-4 text-left">
                     <span className="min-w-0">
                       <span className="block text-sm font-bold text-slate-900">Kelas {k.nama}</span>
-                      <span className="mt-0.5 block text-xs text-slate-500">
-                        {k.jumlah_siswa} siswa · TA {k.tahun_ajaran}
+                      <span className="mt-0.5 block text-xs text-slate-500" title={`Tahun ajaran ${k.tahun_ajaran}`}>
+                        {k.jumlah_siswa} siswa
                       </span>
                     </span>
                     <ArrowRightIcon className="h-4 w-4 shrink-0 text-[#3159DB]" />
@@ -178,70 +163,5 @@ export default function StudentsScreen({ token, initialNotice, onOpenClass, onOp
         />
       )}
     </>
-  );
-}
-
-/** Pencarian siswa lintas kelas; hasilnya tampil di bawah kotak cari. */
-function StudentSearch({ token, onOpenStudent }: { token: string; onOpenStudent: (s: SiswaDto) => void }) {
-  const [query, setQuery] = useState("");
-  const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
-
-  useEffect(() => {
-    const t = setTimeout(() => {
-      setSearch(query.trim());
-      setPage(1);
-    }, 300);
-    return () => clearTimeout(t);
-  }, [query]);
-
-  const { data, loading } = useApi(
-    async (signal) => (search ? fetchSiswa(token, { search, page, limit: 10 }, signal) : null),
-    [token, search, page],
-  );
-  const rows = data?.items ?? [];
-
-  const columns: Column<SiswaDto>[] = [
-    {
-      key: "nama",
-      header: "Nama Lengkap",
-      card: "title",
-      cell: (c) => (
-        <button onClick={() => onOpenStudent(c)} className="text-left font-semibold text-[#3159DB] hover:underline">
-          {c.nama}
-        </button>
-      ),
-    },
-    { key: "nisn", header: "NISN", cell: (c) => <span className="text-slate-600">{c.nisn}</span> },
-    { key: "kelas", header: "Kelas", cell: (c) => <span className="text-slate-600">{c.kelas.nama}</span> },
-    { key: "jk", header: "Jenis Kelamin", cell: (c) => <span className="text-slate-600">{JENIS_KELAMIN[c.jenis_kelamin]}</span> },
-    {
-      key: "aksi",
-      header: "Aksi",
-      card: "actions",
-      className: "text-right whitespace-nowrap",
-      cell: (c) => <LinkButton onClick={() => onOpenStudent(c)}>Lihat Detail</LinkButton>,
-    },
-  ];
-
-  return (
-    <Card className="mt-4 p-4">
-      <label className="flex max-w-sm items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm">
-        <SearchIcon className="h-4 w-4 shrink-0 text-slate-400" />
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Cari nama siswa atau NISN..."
-          aria-label="Cari siswa"
-          className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-slate-400"
-        />
-      </label>
-      {search && (
-        <div className="mt-4">
-          <DataTable rows={rows} columns={columns} rowKey={(c) => String(c.id)} empty={loading ? "Mencari siswa..." : "Tidak ada siswa yang cocok."} />
-          {rows.length > 0 && <Pagination {...serverPager(data?.pagination, rows.length)} unit="siswa" onChange={setPage} />}
-        </div>
-      )}
-    </Card>
   );
 }

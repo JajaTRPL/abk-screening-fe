@@ -6,6 +6,7 @@ import { ArrowLeftIcon, SearchIcon } from "../../../components/ui/Icons";
 import PageHeader from "../../../components/ui/PageHeader";
 import Pagination from "../../../components/ui/Pagination";
 import { JENIS_KELAMIN, fetchKelas, fetchSiswa, type KelasDto, type SiswaDto } from "../../../lib/schoolApi";
+import { notifyCorner as toast } from "../../../lib/notify";
 import { serverPager } from "../../../lib/serverPager";
 import { useApi } from "../../../lib/useApi";
 
@@ -28,7 +29,11 @@ export default function ClassStudentsScreen({ token, kelasId, kelasNama, initial
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
-  const notice = initialNotice;
+
+  // Pesan dari halaman sebelumnya (mis. siswa berhasil diubah) tampil sebagai toast.
+  useEffect(() => {
+    if (initialNotice) toast.success(initialNotice);
+  }, [initialNotice]);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -92,8 +97,6 @@ export default function ClassStudentsScreen({ token, kelasId, kelasNama, initial
           </div>
         }
       />
-
-      {notice && <p className="mt-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{notice}</p>}
 
       <Card className="mt-6 p-4">
         <label className="flex max-w-xs items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm">
