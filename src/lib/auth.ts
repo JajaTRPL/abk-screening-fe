@@ -9,6 +9,8 @@ export interface AuthUser {
   id: number;
   nama: string;
   email: string;
+  /** Alamat sekolah (akun sekolah saja), untuk keterangan lokasi di sidebar. */
+  alamat?: string;
 }
 
 export interface Session {
@@ -46,7 +48,7 @@ interface ApiBody {
   data?: {
     token?: string;
     role?: string;
-    user?: { id?: number; nama?: string; email?: string };
+    user?: { id?: number; nama?: string; email?: string; alamat?: string | null };
   };
 }
 
@@ -84,7 +86,7 @@ function readUserAndRole(body: ApiBody): { role: Role; user: AuthUser } {
   if (!role || !u || typeof u.id !== "number") {
     throw new ApiError("Respons server tidak dikenali.", 500);
   }
-  return { role, user: { id: u.id, nama: u.nama ?? "", email: u.email ?? "" } };
+  return { role, user: { id: u.id, nama: u.nama ?? "", email: u.email ?? "", ...(u.alamat ? { alamat: u.alamat } : {}) } };
 }
 
 /** POST /auth/login dengan email atau username. */

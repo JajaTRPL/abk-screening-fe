@@ -58,7 +58,7 @@ export default function DashboardScreen({ token, onCreate, onOpen }: Props) {
 
       <div className="mt-6 grid gap-4 sm:grid-cols-3">
         <StatCard value={angka(data?.total_sesi)} label="Total Sesi" caption="Jumlah sesi skrining yang telah dijadwalkan" tone="text-brand-500" icon={<ClockIcon className="h-5 w-5 text-brand-500" />} />
-        <StatCard value={angka(data?.siswa_diskrining)} label="Siswa Diskrining" caption="Siswa yang telah menyelesaikan skrining" tone="text-emerald-600" icon={<UsersIcon className="h-5 w-5 text-emerald-600" />} />
+        <StatCard value={angka(data?.siswa_diskrining)} label="Siswa Diskrining" caption="Siswa yang telah mengikuti proses skrining" tone="text-emerald-600" icon={<UsersIcon className="h-5 w-5 text-emerald-600" />} />
         <StatCard value={angka(data?.sesi_aktif)} label="Sesi Aktif" caption="Sesi skrining yang sedang berjalan saat ini" tone="text-brand-500" icon={<RefreshIcon className="h-5 w-5 text-brand-500" />} />
       </div>
 

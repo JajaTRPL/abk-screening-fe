@@ -100,7 +100,7 @@ export default function ChatbotPanel() {
         className="fixed right-5 bottom-5 z-30 inline-flex items-center gap-2 rounded-full bg-[#0f1b3d] px-4 py-2.5 text-sm font-medium text-white shadow-lg transition hover:bg-slate-800"
       >
         <ChatIcon />
-        Tanya Asisten
+        Tanya AI Asisten
       </button>
     );
   }
