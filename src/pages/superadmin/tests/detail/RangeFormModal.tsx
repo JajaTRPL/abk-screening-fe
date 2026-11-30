@@ -1,9 +1,11 @@
 import { useState } from "react";
 import ErrorBanner from "../../../../components/ui/ErrorBanner";
-import { Field, FormActions, inputClass } from "../../../../components/ui/Form";
+import { Field, inputClass } from "../../../../components/ui/Form";
 import Modal from "../../../../components/ui/Modal";
 import { errorMessage } from "../../../../lib/api";
+import { notifyCorner as toast } from "../../../../lib/notify";
 import { createRange, updateRange, type ScoreRangeDto } from "../../../../lib/testsApi";
+import { SelectBox } from "./DomainScoring";
 
 interface Props {
   token: string;
@@ -12,23 +14,30 @@ interface Props {
   range: ScoreRangeDto | null;
   /** Rentang lain di tes yang sama, untuk cek tumpang tindih. */
   others: ScoreRangeDto[];
+  /** Satuan hasil (mis. "T-Score"), hanya ditampilkan. */
+  keluaran: string;
   onClose: () => void;
   onSaved: () => void;
+  /** Hanya saat edit: buka konfirmasi hapus rentang. */
+  onDelete?: () => void;
 }
 
 /** Cek rentang: min ≤ max dan tidak tumpang tindih; batas atas kosong = tanpa batas. */
 function validateRange(min: string, max: string, others: ScoreRangeDto[]): string | null {
-  if (min.trim() === "") return "Isi skor minimum.";
+  if (min.trim() === "") return "Isi nilai minimum.";
   const lo = Number(min);
   const hi = max.trim() === "" ? Infinity : Number(max);
-  if (Number.isNaN(lo) || Number.isNaN(hi)) return "Skor harus berupa angka.";
-  if (lo < 0 || hi < 0) return "Skor tidak boleh negatif.";
-  if (lo > hi) return "Skor minimum tidak boleh lebih besar dari maksimum.";
+  if (Number.isNaN(lo) || Number.isNaN(hi)) return "Nilai harus berupa angka.";
+  if (lo < 0 || hi < 0) return "Nilai tidak boleh negatif.";
+  if (lo > hi) return "Nilai minimum tidak boleh lebih besar dari maksimum.";
   const clash = others.find((o) => Math.max(lo, o.skor_min) <= Math.min(hi, o.skor_max ?? Infinity));
   return clash ? `Bertabrakan dengan rentang ${clash.rentang_label} (${clash.kategori}).` : null;
 }
 
-export default function RangeFormModal({ token, testId, range, others, onClose, onSaved }: Props) {
+/** Kategori hasil T-Score (PROMIS) yang umum dipakai instrumen Level 2. */
+const KATEGORI = ["Tidak ada hingga ringan", "Ringan", "Sedang", "Parah"];
+
+export default function RangeFormModal({ token, testId, range, others, keluaran, onClose, onSaved, onDelete }: Props) {
   const isNew = range === null;
   const [min, setMin] = useState(range ? String(range.skor_min) : "");
   const [max, setMax] = useState(range?.skor_max != null ? String(range.skor_max) : "");
@@ -38,7 +47,9 @@ export default function RangeFormModal({ token, testId, range, others, onClose, 
   const [serverError, setServerError] = useState<string | null>(null);
 
   const rangeError = validateRange(min, max, others);
-  const labelError = kategori.trim().length < 3 ? "Kategori hasil minimal 3 karakter." : null;
+  const labelError = kategori.trim() === "" ? "Pilih kategori hasil." : null;
+  const options = range && !KATEGORI.includes(range.kategori) ? [range.kategori, ...KATEGORI] : KATEGORI;
+  const readOnly = `${inputClass.replace("bg-white", "bg-slate-100").replace("text-slate-900", "text-slate-700")} cursor-not-allowed`;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -50,29 +61,73 @@ export default function RangeFormModal({ token, testId, range, others, onClose, 
     try {
       if (range) await updateRange(token, testId, range.id, input);
       else await createRange(token, testId, input);
+      toast.success(isNew ? "Rentang penilaian berhasil ditambahkan" : "Perubahan rentang penilaian berhasil disimpan");
       onSaved();
     } catch (err) {
       setServerError(errorMessage(err));
+      toast.error(
+        isNew ? "Rentang penilaian gagal ditambahkan. Periksa kembali data yang dimasukkan" : "Perubahan rentang penilaian gagal disimpan. Periksa kembali data yang dimasukkan",
+        errorMessage(err),
+      );
       setSaving(false);
     }
   }
 
   return (
-    <Modal title={isNew ? "Tambah Rentang" : "Edit Rentang Skor"} onClose={onClose}>
+    <Modal title={isNew ? "Tambah Rentang Domain" : "Edit Rentang Domain"} onClose={onClose}>
       <form onSubmit={submit} noValidate className="space-y-4">
-        <Field label="Rentang Skor" required error={touched ? rangeError : null} hint="Kosongkan skor maksimum untuk rentang terbuka (≥ minimum).">
-          <div className="flex items-center gap-2">
-            <input type="number" min={0} value={min} onChange={(e) => setMin(e.target.value)} placeholder="Min" aria-label="Skor minimum" className={inputClass} />
-            <span className="text-slate-400">–</span>
-            <input type="number" min={0} value={max} onChange={(e) => setMax(e.target.value)} placeholder="Maks" aria-label="Skor maksimum" className={inputClass} />
+        <Field label="Keluaran" htmlFor="rg-keluaran">
+          <input id="rg-keluaran" value={keluaran} disabled className={readOnly} />
+        </Field>
+        <div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Nilai Minimum" htmlFor="rg-min" required>
+              <input id="rg-min" type="number" min={0} step="0.1" value={min} onChange={(e) => setMin(e.target.value)} placeholder="Masukkan nilai" className={inputClass} />
+            </Field>
+            <Field label="Nilai Maksimum" htmlFor="rg-max">
+              <input id="rg-max" type="number" min={0} step="0.1" value={max} onChange={(e) => setMax(e.target.value)} placeholder="Masukkan nilai" className={inputClass} />
+            </Field>
           </div>
-        </Field>
+          <p className={`mt-1.5 text-xs ${touched && rangeError ? "text-red-600" : "text-slate-400"}`}>
+            {touched && rangeError ? rangeError : "Kosongkan nilai maksimum untuk rentang terbuka (mis. ≥ 70)."}
+          </p>
+        </div>
         <Field label="Kategori Hasil" htmlFor="rg-label" required error={touched ? labelError : null}>
-          <input id="rg-label" value={kategori} maxLength={100} onChange={(e) => setKategori(e.target.value)} placeholder="Contoh: Ringan" className={inputClass} />
+          <SelectBox id="rg-label" value={kategori} onChange={(e) => setKategori(e.target.value)}>
+            <option value="" disabled>
+              Pilih kategori hasil
+            </option>
+            {options.map((k) => (
+              <option key={k} value={k} className="text-slate-900">
+                {k}
+              </option>
+            ))}
+          </SelectBox>
         </Field>
-        {isNew && <p className="text-xs text-slate-400">Deskripsi dan rekomendasi dapat diisi di tab Interpretasi.</p>}
         {serverError && <ErrorBanner message={serverError} />}
-        <FormActions onCancel={onClose} disabled={saving} submitLabel={saving ? "Menyimpan..." : isNew ? "Simpan" : "Simpan Perubahan"} />
+        <div className="flex items-center gap-3 pt-2">
+          {!isNew && onDelete && (
+            <button type="button" onClick={onDelete} className="text-sm font-medium text-red-600 hover:underline">
+              Hapus Rentang
+            </button>
+          )}
+          <div className="ml-auto flex gap-3">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="rounded-lg bg-[#3159DB] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#2849b8] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
+            >
+              {saving ? "Menyimpan..." : "Simpan"}
+            </button>
+          </div>
+        </div>
       </form>
     </Modal>
   );
