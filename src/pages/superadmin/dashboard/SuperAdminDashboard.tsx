@@ -15,10 +15,10 @@ import { useApi } from "../../../lib/useApi";
 const PER_PAGE = 5;
 
 const BADGE: Record<BadgeColor, string> = {
-  green: "bg-emerald-50 text-emerald-700",
-  blue: "bg-blue-50 text-blue-700",
-  orange: "bg-orange-50 text-orange-700",
-  red: "bg-red-50 text-red-600",
+  green: "bg-emerald-100/70 text-emerald-700",
+  blue: "bg-blue-100/70 text-blue-700",
+  orange: "bg-amber-100/70 text-amber-700",
+  red: "bg-red-100/70 text-red-600",
 };
 
 /** Ikon tiap status: Baru (centang), Diperbarui (putar), Sesi Baru (peringatan), Nonaktif (silang). */
@@ -31,11 +31,13 @@ const BADGE_ICON: Record<BadgeColor, typeof CheckCircleIcon> = {
 
 /** Warna angka tiap kartu KPI, mengikuti id dari backend. */
 const KPI_TONE: Record<string, string> = {
-  total_sekolah: "text-brand-500",
   sekolah_aktif: "text-emerald-600",
-  sesi_aktif: "text-orange-600",
+  sesi_aktif: "text-amber-700",
   total_siswa: "text-slate-900",
 };
+
+/** Kartu KPI yang ditampilkan di dashboard, sesuai urutan ini. */
+const KPI_SHOWN = ["sekolah_aktif", "sesi_aktif", "total_siswa"];
 
 const COLUMNS: Column<DashboardActivity>[] = [
   { key: "aksi", header: "Aktivitas", card: "title", cell: (a) => <span className="font-semibold text-slate-900">{a.aktivitas}</span> },
@@ -49,7 +51,7 @@ const COLUMNS: Column<DashboardActivity>[] = [
       const Icon = BADGE_ICON[a.badge_color] ?? RefreshIcon;
       return (
         <span
-          className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${BADGE[a.badge_color] ?? BADGE.blue}`}
+          className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${BADGE[a.badge_color] ?? BADGE.blue}`}
         >
           <Icon className="h-3.5 w-3.5 shrink-0" />
           {a.badge}
@@ -67,6 +69,7 @@ export default function SuperAdminDashboard({ token }: { token: string }) {
   );
 
   const rows = data?.aktivitas_terbaru ?? [];
+  const kpis = KPI_SHOWN.flatMap((id) => data?.kpi_cards.find((k) => k.id === id) ?? []);
   const total = data?.pagination.total_items ?? 0;
   const from = total === 0 ? 0 : (page - 1) * PER_PAGE + 1;
 
@@ -81,14 +84,14 @@ export default function SuperAdminDashboard({ token }: { token: string }) {
         </div>
       )}
 
-      <div className="mt-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+      <div className="mt-6 grid gap-3 sm:grid-cols-3 sm:gap-4">
         {data
-          ? data.kpi_cards.map((k) => <Stat key={k.id} kpi={k} />)
-          : Array.from({ length: 4 }, (_, i) => <StatSkeleton key={i} />)}
+          ? kpis.map((k) => <Stat key={k.id} kpi={k} />)
+          : Array.from({ length: KPI_SHOWN.length }, (_, i) => <StatSkeleton key={i} />)}
       </div>
 
       <Card className="mt-6 p-2 sm:p-4">
-        <h2 className="px-2 pt-2 pb-3 font-semibold text-slate-900">Aktivitas Terbaru</h2>
+        <h2 className="px-2 pt-2 pb-4 font-bold text-slate-900">Aktivitas Terbaru</h2>
         <DataTable
           rows={rows}
           columns={COLUMNS}
@@ -113,12 +116,12 @@ function Stat({ kpi }: { kpi: DashboardKpi }) {
   return (
     <Card className="p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-x-2">
-        <span className={`text-3xl font-bold sm:text-4xl ${KPI_TONE[kpi.id] ?? "text-slate-900"}`}>
+        <span className={`text-3xl leading-none font-bold tracking-tight ${KPI_TONE[kpi.id] ?? "text-slate-900"}`}>
           {kpi.nilai.toLocaleString("id-ID")}
         </span>
-        <span className="mt-1 text-xs font-medium text-slate-700 sm:text-sm">{kpi.judul}</span>
+        <span className="text-sm font-semibold text-slate-800">{kpi.judul}</span>
       </div>
-      <p className="mt-3 text-xs text-slate-400 sm:text-sm">{kpi.deskripsi}</p>
+      <p className="mt-5 text-xs text-slate-400">{kpi.deskripsi}</p>
     </Card>
   );
 }
