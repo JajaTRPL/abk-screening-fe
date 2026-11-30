@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import ExportButton, { RowCheckbox } from "../../../components/school/ExportButton";
 import InfoStrip from "../../../components/school/InfoStrip";
-import DataTable, { LinkButton, type Column } from "../../../components/ui/DataTable";
+import DataTable, { LinkButton, SortHeader, type Column } from "../../../components/ui/DataTable";
 import ErrorBanner from "../../../components/ui/ErrorBanner";
 import { Card } from "../../../components/ui/Form";
-import { SearchIcon } from "../../../components/ui/Icons";
+import { ChevronDownIcon, SearchIcon } from "../../../components/ui/Icons";
 import PageHeader from "../../../components/ui/PageHeader";
 import Pagination from "../../../components/ui/Pagination";
 import { errorMessage } from "../../../lib/api";
@@ -31,7 +31,17 @@ const TAHAP_CHIP: Record<Tahap, string> = {
 };
 
 const selectClass =
-  "rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-600 outline-none focus:border-[#3159DB]";
+  "appearance-none rounded-lg border border-slate-200 bg-white py-1.5 pr-7 pl-2.5 text-xs text-slate-600 outline-none focus:border-[#3159DB]";
+
+/** Select kecil dengan panah kustom. */
+function SmallSelect(props: React.SelectHTMLAttributes<HTMLSelectElement>) {
+  return (
+    <div className="relative">
+      <select {...props} className={selectClass} />
+      <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+    </div>
+  );
+}
 
 export default function SessionResultScreen({ token, sessionId, onBack, onViewStudent, breadcrumb }: Props) {
   const [query, setQuery] = useState("");
@@ -43,6 +53,7 @@ export default function SessionResultScreen({ token, sessionId, onBack, onViewSt
   const [selected, setSelected] = useState<Map<number, HasilRow>>(new Map());
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [desc, setDesc] = useState(false);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -55,11 +66,17 @@ export default function SessionResultScreen({ token, sessionId, onBack, onViewSt
   // Detail sesi tidak memuat jumlah per tahap; jumlah yang lanjut ke Level 2 diambil dari total
   // daftar hasil dengan filter tahap (cukup 1 baris).
   const sesiReq = useApi(async (signal) => {
-    const [detail, level2] = await Promise.all([
+    const [detail, level2, semua] = await Promise.all([
       fetchSesi(token, sessionId, signal),
       fetchHasilSesi(token, sessionId, { page: 1, limit: 1, tahap: "level2" }, signal),
+      // Jumlah yang menyelesaikan Level 1 dihitung dari daftar peserta (maks. 100).
+      fetchHasilSesi(token, sessionId, { page: 1, limit: 100 }, signal),
     ]);
-    return { ...detail, jumlah_lanjut_level2: level2.pagination.total };
+    return {
+      ...detail,
+      jumlah_lanjut_level2: level2.pagination.total,
+      jumlah_level1_selesai: semua.items.filter((r) => r.level1_selesai).length,
+    };
   }, [token, sessionId]);
   const kelasReq = useApi((signal) => fetchKelas(token, signal), [token]);
   const hasilReq = useApi(
@@ -68,7 +85,8 @@ export default function SessionResultScreen({ token, sessionId, onBack, onViewSt
   );
 
   const sesi = sesiReq.data;
-  const rows = hasilReq.data?.items ?? [];
+  // Urutan nama berlaku untuk halaman yang sedang tampil.
+  const rows = [...(hasilReq.data?.items ?? [])].sort((a, b) => (desc ? -1 : 1) * a.siswa.nama.localeCompare(b.siswa.nama, "id"));
 
   if (!sesi) {
     return sesiReq.error ? (
@@ -120,7 +138,7 @@ export default function SessionResultScreen({ token, sessionId, onBack, onViewSt
       className: "w-10",
       cell: (r) => <RowCheckbox label={`Pilih ${r.siswa.nama}`} checked={selected.has(r.id)} onChange={(on) => toggle([r], on)} />,
     },
-    { key: "nama", header: "Nama Siswa", card: "title", cell: (r) => <span className="font-semibold text-slate-900">{r.siswa.nama}</span> },
+    { key: "nama", header: <SortHeader label="Nama Siswa" active onClick={() => setDesc((v) => !v)} />, card: "title", cell: (r) => <span className="font-semibold text-slate-900">{r.siswa.nama}</span> },
     { key: "kelas", header: "Kelas", cell: (r) => <span className="text-slate-600">{r.siswa.kelas.nama}</span> },
     {
       key: "tahap",
@@ -176,14 +194,7 @@ export default function SessionResultScreen({ token, sessionId, onBack, onViewSt
         }
         title="Hasil Sesi Skrining"
         subtitle="Laporan detail performa & indikasi awal siswa hasil skrining."
-        action={
-          <ExportButton
-            busy={exporting}
-            primary={selected.size > 0}
-            label={selected.size > 0 ? `Ekspor ${selected.size} Siswa` : "Ekspor Hasil"}
-            onClick={() => exportCsv(sesi.kode)}
-          />
-        }
+        action={<ExportButton busy={exporting && selected.size === 0} onClick={() => exportCsv(sesi.kode)} />}
       />
 
       {exportError && <ErrorBanner message={exportError} className="mt-4" />}
@@ -202,9 +213,9 @@ export default function SessionResultScreen({ token, sessionId, onBack, onViewSt
 
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <LevelCard
-          title="Selesai Skrining"
-          value={sesi.jumlah_selesai}
-          caption={`Dari ${sesi.jumlah_peserta} murid, ${sesi.jumlah_belum_selesai} belum selesai`}
+          title="Level 1 : Skrining Awal"
+          value={sesi.jumlah_level1_selesai}
+          caption="Jumlah murid yang menyelesaikan Level 1"
           dot="bg-emerald-500"
           tone="text-emerald-600"
         />
@@ -218,27 +229,30 @@ export default function SessionResultScreen({ token, sessionId, onBack, onViewSt
       </div>
 
       <Card className="mt-4 p-3 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 px-1 pb-4">
-          <div className="flex items-center gap-3">
-            <h2 className="text-sm font-bold text-slate-900">Detail Hasil Tiap Siswa</h2>
-            {selected.size > 0 && (
-              <span className="flex items-center gap-2 text-xs text-slate-500">
-                {selected.size} dipilih
-                <button onClick={() => setSelected(new Map())} className="font-medium text-[#3159DB] hover:underline">
-                  Batal
-                </button>
-              </span>
-            )}
+        {selected.size > 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 px-1 pb-4">
+            <span className="text-sm font-semibold text-slate-900">{selected.size} siswa dipilih</span>
+            <div className="flex gap-2">
+              <button
+                onClick={() => setSelected(new Map())}
+                className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
+              >
+                Batal
+              </button>
+              <ExportButton primary busy={exporting} onClick={() => exportCsv(sesi.kode)} />
+            </div>
           </div>
+        ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3 px-1 pb-4">
+          <h2 className="text-sm font-bold text-slate-900">Detail Hasil Tiap Siswa</h2>
           <div className="flex flex-wrap items-center gap-2">
-            <select
+            <SmallSelect
               value={tahap}
               onChange={(e) => {
                 setTahap(e.target.value as Tahap | "");
                 setPage(1);
               }}
               aria-label="Filter tahap skrining"
-              className={selectClass}
             >
               <option value="">Semua Tahap Skrining</option>
               {(Object.keys(TAHAP_LABEL) as Tahap[]).map((t) => (
@@ -246,15 +260,14 @@ export default function SessionResultScreen({ token, sessionId, onBack, onViewSt
                   {TAHAP_LABEL[t]}
                 </option>
               ))}
-            </select>
-            <select
+            </SmallSelect>
+            <SmallSelect
               value={kelasId}
               onChange={(e) => {
                 setKelasId(e.target.value ? Number(e.target.value) : "");
                 setPage(1);
               }}
               aria-label="Filter kelas"
-              className={selectClass}
             >
               <option value="">Semua Kelas</option>
               {(kelasReq.data ?? []).map((k) => (
@@ -262,7 +275,7 @@ export default function SessionResultScreen({ token, sessionId, onBack, onViewSt
                   {k.nama}
                 </option>
               ))}
-            </select>
+            </SmallSelect>
             <label className="flex items-center gap-1.5 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">
               <SearchIcon className="h-3.5 w-3.5 shrink-0 text-slate-400" />
               <input
@@ -274,6 +287,7 @@ export default function SessionResultScreen({ token, sessionId, onBack, onViewSt
             </label>
           </div>
         </div>
+        )}
         {hasilReq.error ? (
           <ErrorBanner message={hasilReq.error} onRetry={hasilReq.reload} />
         ) : (

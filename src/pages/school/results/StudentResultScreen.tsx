@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react";
 import ExportButton from "../../../components/school/ExportButton";
-import InfoStrip from "../../../components/school/InfoStrip";
 import ErrorBanner from "../../../components/ui/ErrorBanner";
 import { Card } from "../../../components/ui/Form";
-import { CheckCircleIcon, CopyIcon, InfoIcon, WarningIcon } from "../../../components/ui/Icons";
-import PageHeader from "../../../components/ui/PageHeader";
+import { CheckCircleIcon, ChevronRightIcon, CopyIcon, InfoIcon, WarningIcon } from "../../../components/ui/Icons";
 import { errorMessage } from "../../../lib/api";
+import { notifyCorner as toast } from "../../../lib/notify";
 import { downloadRows } from "../../../lib/exportCsv";
 import { formatTanggalPanjang, formatWaktu, tanggalSesi } from "../../../lib/school";
 import {
@@ -26,6 +25,8 @@ interface Props {
   hasilId: number;
   /** Ganti jejak navigasi bawaan, mis. untuk super admin. */
   breadcrumb?: (h: HasilDetail) => React.ReactNode;
+  /** Tanpa judul halaman; tombol ekspor pindah ke kartu info (dibuka dari detail sesi). */
+  compact?: boolean;
   onBackToList: () => void;
   onBack: () => void;
 }
@@ -48,7 +49,7 @@ function labelSkorTertinggi(level1: HasilTes | undefined) {
   return map;
 }
 
-export default function StudentResultScreen({ token, hasilId, onBackToList, onBack, breadcrumb }: Props) {
+export default function StudentResultScreen({ token, hasilId, onBackToList, onBack, breadcrumb, compact }: Props) {
   const { data: h, error, reload } = useApi((signal) => fetchHasil(token, hasilId, signal), [token, hasilId]);
 
   if (!h) {
@@ -56,7 +57,11 @@ export default function StudentResultScreen({ token, hasilId, onBackToList, onBa
   }
 
   const level1 = h.hasil_tes.find((t) => t.level === 1);
-  const level2 = h.hasil_tes.filter((t) => t.level === 2);
+  const level2All = h.hasil_tes.filter((t) => t.level === 2);
+  // Selama pengisian berjalan, hanya bagian yang sudah selesai yang ditampilkan.
+  const level2 = level2All.filter((t) => t.selesai);
+  const level2Pending = level2All.filter((t) => !t.selesai);
+  const level1Done = h.hasil_kategori.length > 0;
   const skorLabel = labelSkorTertinggi(level1);
   const terindikasi = h.hasil_kategori.filter((k) => k.terindikasi);
   const perluTindakLanjut = terindikasi.length > 0;
@@ -69,6 +74,47 @@ export default function StudentResultScreen({ token, hasilId, onBackToList, onBa
     ...terindikasi.map((k) => k.rekomendasi),
     ...level2.map((t) => t.rekomendasi_hasil),
   ].filter((x): x is string => !!x);
+
+  const artiCard = (
+    <Card className="mt-4 p-4 sm:p-5">
+      <h2 className="text-sm font-bold text-slate-900">Apa arti dari hasil ini?</h2>
+      <div className="mt-2 space-y-1.5 text-xs leading-relaxed text-slate-600">
+        <p>
+          Hasil skrining ini adalah gambaran awal berdasarkan jawaban orang tua/wali, bukan diagnosis. Domain dengan keterangan
+          "Perlu Tindak Lanjut" menunjukkan area yang sebaiknya diamati lebih lanjut di sekolah maupun di rumah.
+        </p>
+        {arti.map((a) => (
+          <p key={a}>{a}</p>
+        ))}
+      </div>
+    </Card>
+  );
+  const rekomendasiCard = (
+    <Card className="mt-4 p-4 sm:p-5">
+      <h2 className="text-sm font-bold text-slate-900">Rekomendasi Langkah Selanjutnya</h2>
+      {rekomendasi.length === 0 ? (
+        <p className="mt-2 text-xs text-slate-500">Lanjutkan pemantauan rutin perkembangan siswa di kelas.</p>
+      ) : (
+        <ol className="mt-3 space-y-2">
+          {rekomendasi.map((r, i) => (
+            <li key={r} className="flex gap-2.5 text-xs text-slate-600">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-[#EAF0FE] text-[11px] font-bold text-[#3159DB]">
+                {i + 1}
+              </span>
+              <span className="pt-0.5">{r}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      <div className="mt-4 flex gap-2.5 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
+        <InfoIcon className="mt-px h-4 w-4 shrink-0 text-slate-400" />
+        <p>
+          <strong>Penting:</strong> hasil skrining ini bukan diagnosis. Domain yang memerlukan tindak lanjut perlu ditelusuri
+          lebih lanjut oleh tenaga profesional yang kompeten.
+        </p>
+      </div>
+    </Card>
+  );
 
   function exportCsv(d: HasilDetail) {
     downloadRows(`hasil-${d.sesi.kode}-${d.siswa.nama.replace(/\s+/g, "-").toLowerCase()}.csv`, [
@@ -97,42 +143,61 @@ export default function StudentResultScreen({ token, hasilId, onBackToList, onBa
 
   return (
     <>
-      <PageHeader
-        breadcrumb={
-          breadcrumb ? breadcrumb(h) : (
-          <span className="flex flex-wrap items-center gap-1.5 text-xs">
-            <button onClick={onBackToList} className="font-medium text-[#3159DB] hover:underline">
-              Hasil Sesi
-            </button>
-            <span>&gt;</span>
-            <button onClick={onBack} className="font-medium text-[#3159DB] hover:underline">
-              {h.sesi.kode}
-            </button>
-            <span>&gt;</span>
-            <span className="text-slate-600">{h.siswa.nama}</span>
-          </span>
-          )
-        }
-        title="Hasil Skrining Detail"
-        action={<ExportButton onClick={() => exportCsv(h)} />}
-      />
+      {breadcrumb ? (
+        breadcrumb(h)
+      ) : (
+        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-xs text-slate-400">
+          <button onClick={onBackToList} className="font-medium text-[#3159DB] hover:underline">
+            Hasil Sesi
+          </button>
+          <ChevronRightIcon className="h-3 w-3" />
+          <button onClick={onBack} className="font-medium text-[#3159DB] hover:underline">
+            {h.sesi.kode}
+          </button>
+          <ChevronRightIcon className="h-3 w-3" />
+          <span className="text-slate-600">{h.siswa.nama}</span>
+        </nav>
+      )}
 
-      <div className="mt-6">
-        <InfoStrip
-          uppercase
-          items={[
-            { label: "Nama Siswa", value: h.siswa.nama },
-            { label: "Kelas", value: h.siswa.kelas.nama },
-            { label: "Kode Sesi", value: h.sesi.kode },
-            { label: "Tanggal Sesi", value: formatTanggalPanjang(tanggalSesi(h.sesi.tanggal_pelaksanaan)) },
-          ]}
-        />
-      </div>
+      {!compact && (
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-bold text-slate-900 sm:text-[28px]">Hasil Skrining Detail</h1>
+          <ExportButton onClick={() => exportCsv(h)} />
+        </div>
+      )}
+
+      <Card className="mt-4 flex flex-col gap-4 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <dl className="flex flex-wrap gap-x-10 gap-y-3">
+          {[
+            ["Nama Siswa", h.siswa.nama],
+            ["Kelas", h.siswa.kelas.nama],
+            ["Kode Sesi", h.sesi.kode],
+            ["Tanggal Tes", formatTanggalPanjang(tanggalSesi(h.sesi.tanggal_pelaksanaan))],
+          ].map(([label, value]) => (
+            <div key={label} className="min-w-0">
+              <dt className="text-[11px] text-slate-400">{label}</dt>
+              <dd className="mt-0.5 truncate text-sm font-bold text-slate-900">{value}</dd>
+            </div>
+          ))}
+        </dl>
+        {compact && (
+          <div className="shrink-0">
+            <ExportButton onClick={() => exportCsv(h)} />
+          </div>
+        )}
+      </Card>
 
       {!h.selesai && (
-        <p className="mt-4 rounded-lg bg-orange-50 px-4 py-3 text-sm text-orange-800">
-          Orang tua/wali belum menyelesaikan seluruh bagian skrining. Hasil di bawah dapat bertambah setelah pengisian selesai.
-        </p>
+        <div className="mt-4 flex gap-3 rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3.5">
+          <InfoIcon className="mt-0.5 h-5 w-5 shrink-0 text-[#3159DB]" />
+          <div>
+            <p className="text-sm font-semibold text-[#3159DB]">Skrining belum selesai</p>
+            <p className="mt-0.5 text-xs text-slate-600">
+              Orang tua/wali masih mengerjakan skrining. Hanya bagian yang sudah selesai yang ditampilkan; hasil lengkap,
+              kesimpulan, dan rekomendasi akan muncul setelah seluruh bagian selesai.
+            </p>
+          </div>
+        </div>
       )}
 
       <Card className="mt-4 p-4 sm:p-5">
@@ -141,9 +206,9 @@ export default function StudentResultScreen({ token, hasilId, onBackToList, onBa
           Ringkasan hasil setiap tahap skrining dan area yang memerlukan perhatian lebih lanjut, sesuai dengan aturan instrumen.
         </p>
 
-        <Section title="Level 1: Skrining Awal" subtitle="Skor butir tertinggi pada setiap domain dibandingkan dengan ambang tindak lanjut.">
-          {h.hasil_kategori.length === 0 ? (
-            <p className="text-sm text-slate-400">Skrining awal belum dikirim.</p>
+        <Section title="Level 1: Skrining Awal" subtitle="Ringkasan skor tertinggi setiap domain dan keterangan apakah domain tersebut perlu ditindaklanjuti.">
+          {!level1Done ? (
+            <p className="text-sm text-slate-400">Skrining awal sedang dikerjakan. Hasil akan tampil setelah selesai.</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[560px] text-left">
@@ -151,7 +216,7 @@ export default function StudentResultScreen({ token, hasilId, onBackToList, onBa
                   <tr className="bg-slate-200/60">
                     <th className={`${th} rounded-l-lg`}>Domain</th>
                     <th className={th}>Nama Domain</th>
-                    <th className={th}>Skor Butir Tertinggi</th>
+                    <th className={th}>Skor Domain Tertinggi</th>
                     <th className={`${th} rounded-r-lg`}>Keterangan</th>
                   </tr>
                 </thead>
@@ -174,17 +239,21 @@ export default function StudentResultScreen({ token, hasilId, onBackToList, onBa
           )}
         </Section>
 
-        {level2.length === 0 ? (
+        {level1Done && level2All.length === 0 && h.selesai && (
           <Section
             title="Level 2: Penelusuran Lanjutan"
             subtitle="Tidak ada domain dengan instrumen Level 2 yang memenuhi ambang, sehingga siswa tidak melanjutkan ke Level 2."
           />
-        ) : (
-          level2.map((t) => <Level2Section key={t.tes_skrining_id} tes={t} />)
         )}
+        {level2.map((t) => (
+          <Level2Section key={t.tes_skrining_id} tes={t} />
+        ))}
+        {level2Pending.map((t) => (
+          <Section key={t.tes_skrining_id} title={`Level 2: ${t.nama}`} subtitle="Instrumen lanjutan ini sedang dikerjakan. Hasil akan tampil setelah selesai." />
+        ))}
       </Card>
 
-      {h.hasil_kategori.length > 0 && (
+      {h.selesai && level1Done && (
         <div
           className={`mt-4 flex gap-3 rounded-2xl border px-4 py-3.5 ${
             perluTindakLanjut ? "border-orange-200 bg-orange-50" : "border-emerald-200 bg-emerald-50"
@@ -209,51 +278,17 @@ export default function StudentResultScreen({ token, hasilId, onBackToList, onBa
         </div>
       )}
 
-      <Card className="mt-4 p-4 sm:p-5">
-        <h2 className="text-sm font-bold text-slate-900">Apa arti dari hasil ini?</h2>
-        <div className="mt-2 space-y-1.5 text-xs leading-relaxed text-slate-600">
-          <p>
-            Hasil skrining ini adalah gambaran awal berdasarkan jawaban orang tua/wali, bukan diagnosis. Domain dengan keterangan
-            "Perlu Tindak Lanjut" menunjukkan area yang sebaiknya diamati lebih lanjut di sekolah maupun di rumah.
-          </p>
-          {arti.map((a) => (
-            <p key={a}>{a}</p>
-          ))}
-        </div>
-      </Card>
-
+      {h.selesai && artiCard}
       <ResponderCard hasil={h} />
 
-      <Card className="mt-4 p-4 sm:p-5">
-        <h2 className="text-sm font-bold text-slate-900">Rekomendasi Langkah Selanjutnya</h2>
-        {rekomendasi.length === 0 ? (
-          <p className="mt-2 text-xs text-slate-500">Lanjutkan pemantauan rutin perkembangan siswa di kelas.</p>
-        ) : (
-          <ol className="mt-3 space-y-2">
-            {rekomendasi.map((r, i) => (
-              <li key={r} className="flex gap-2.5 text-xs text-slate-600">
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-[#EAF0FE] text-[11px] font-bold text-[#3159DB]">
-                  {i + 1}
-                </span>
-                <span className="pt-0.5">{r}</span>
-              </li>
-            ))}
-          </ol>
-        )}
-        <div className="mt-4 flex gap-2.5 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
-          <InfoIcon className="mt-px h-4 w-4 shrink-0 text-slate-400" />
-          <p>
-            <strong>Penting:</strong> hasil skrining ini bukan diagnosis. Domain yang memerlukan tindak lanjut perlu ditelusuri
-            lebih lanjut oleh tenaga profesional yang kompeten.
-          </p>
-        </div>
-      </Card>
+      {h.selesai && rekomendasiCard}
 
-      {typeof token === "string" && !isReadOnly(token) ? (
-        <TinjauanCard token={token} hasil={h} />
-      ) : (
-        <TinjauanSummary tinjauan={h.tinjauan} />
-      )}
+      {h.selesai &&
+        (typeof token === "string" && !isReadOnly(token) ? (
+          <TinjauanCard token={token} hasil={h} />
+        ) : (
+          <TinjauanSummary tinjauan={h.tinjauan} />
+        ))}
     </>
   );
 }
@@ -325,9 +360,11 @@ function ResponderCard({ hasil }: { hasil: HasilDetail }) {
     try {
       await navigator.clipboard.writeText(nomor_hp);
       setCopied(true);
+      toast.success("Nomor telepon berhasil disalin");
       setTimeout(() => setCopied(false), 2000);
     } catch {
       // Clipboard bisa ditolak browser; nomor tetap terlihat.
+      toast.error("Nomor telepon gagal disalin", "Salin nomor secara manual dari layar.");
     }
   }
 
@@ -381,8 +418,10 @@ function TinjauanCard({ token, hasil }: { token: string; hasil: HasilDetail }) {
       const res = await saveTinjauan(token, hasil.id, { status, catatan: catatan.trim() });
       setSaved(res.data);
       setMessage({ ok: true, text: res.message });
+      toast.success(res.message);
     } catch (err) {
       setMessage({ ok: false, text: errorMessage(err) });
+      toast.error("Tinjauan gagal disimpan", errorMessage(err));
     } finally {
       setSaving(false);
     }

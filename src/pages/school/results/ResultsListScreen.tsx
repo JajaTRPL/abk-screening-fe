@@ -1,20 +1,23 @@
 import { useState } from "react";
 import ExportButton, { RowCheckbox } from "../../../components/school/ExportButton";
 import { SessionStatusBadge } from "../../../components/school/SessionBadges";
-import DataTable, { LinkButton, type Column } from "../../../components/ui/DataTable";
+import DataTable, { LinkButton, SortHeader, type Column } from "../../../components/ui/DataTable";
 import ErrorBanner from "../../../components/ui/ErrorBanner";
 import { Card } from "../../../components/ui/Form";
-import { ChevronDownIcon } from "../../../components/ui/Icons";
+import { CalendarIcon, ChevronDownIcon, SearchIcon } from "../../../components/ui/Icons";
 import PageHeader from "../../../components/ui/PageHeader";
-import Pagination from "../../../components/ui/Pagination";
+import Pagination, { usePagination } from "../../../components/ui/Pagination";
 import { errorMessage } from "../../../lib/api";
 import { downloadSessionsCsv } from "../../../lib/exportCsv";
 import { formatTanggal, tanggalSesi } from "../../../lib/school";
 import { SESSION_STATUS, fetchSesiList, type SchoolAuth, type SesiDto, type SessionStatus } from "../../../lib/schoolApi";
-import { serverPager } from "../../../lib/serverPager";
 import { useApi } from "../../../lib/useApi";
 
 const PER_PAGE = 10;
+/** Backend belum mendukung cari/filter tanggal/urutkan, jadi daftar diambil sekaligus (maks. 100) lalu diolah di sini. */
+const FETCH_LIMIT = 100;
+
+const isoTanggal = (s: SesiDto) => s.tanggal_pelaksanaan.slice(0, 10);
 
 interface Props {
   token: SchoolAuth;
@@ -36,17 +39,25 @@ export default function ResultsListScreen({
   statusFilter,
 }: Props) {
   const [status, setStatus] = useState<SessionStatus | "">("");
-  const [page, setPage] = useState(1);
+  const [query, setQuery] = useState("");
+  const [tanggal, setTanggal] = useState("");
+  const [asc, setAsc] = useState(false);
   /** Sesi yang dicentang, tetap tersimpan saat pindah halaman. */
   const [selected, setSelected] = useState<Map<number, SesiDto>>(new Map());
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
 
   const { data, loading, error, reload } = useApi(
-    (signal) => fetchSesiList(token, { page, limit: PER_PAGE, status }, signal),
-    [token, page, status],
+    (signal) => fetchSesiList(token, { page: 1, limit: FETCH_LIMIT, status }, signal),
+    [token, status],
   );
-  const rows = data?.items ?? [];
+  const q = query.trim().toLowerCase();
+  const filtered = (data?.items ?? [])
+    .filter((s) => !q || s.kode.toLowerCase().includes(q) || s.nama.toLowerCase().includes(q) || s.tes.nama.toLowerCase().includes(q))
+    .filter((s) => !tanggal || isoTanggal(s) === tanggal)
+    .sort((a, b) => (asc ? 1 : -1) * isoTanggal(a).localeCompare(isoTanggal(b)) || b.id - a.id);
+  const pager = usePagination(filtered, PER_PAGE);
+  const rows = pager.slice;
 
   function toggle(rowsToSet: SesiDto[], on: boolean) {
     setSelected((prev) => {
@@ -64,14 +75,8 @@ export default function ResultsListScreen({
     setExporting(true);
     setExportError(null);
     try {
-      let sesi = [...selected.values()];
-      if (sesi.length === 0) {
-        for (let p = 1; ; p++) {
-          const res = await fetchSesiList(token, { page: p, limit: 100, status });
-          sesi.push(...res.items);
-          if (p >= res.pagination.totalPages) break;
-        }
-      }
+      // Tanpa pilihan: semua sesi yang tampil sesuai cari/tanggal/status.
+      let sesi = selected.size ? [...selected.values()] : filtered;
       sesi = sesi.sort((a, b) => b.tanggal_pelaksanaan.localeCompare(a.tanggal_pelaksanaan) || b.id - a.id);
       await downloadSessionsCsv(token, sesi, `hasil-skrining-${new Date().toISOString().slice(0, 10)}.csv`);
     } catch (err) {
@@ -100,7 +105,7 @@ export default function ResultsListScreen({
     },
     { key: "kode", header: "ID Sesi", cell: (s) => <span className="font-bold text-slate-900">{s.kode}</span> },
     { key: "nama", header: "Nama Sesi Skrining", card: "title", cell: (s) => <span className="text-slate-700 lg:font-normal">{s.nama}</span> },
-    { key: "tanggal", header: "Tanggal", cell: (s) => <span className="whitespace-nowrap text-slate-600">{formatTanggal(tanggalSesi(s.tanggal_pelaksanaan))}</span> },
+    { key: "tanggal", header: <SortHeader label="Tanggal" active onClick={() => setAsc((v) => !v)} />, cell: (s) => <span className="whitespace-nowrap text-slate-600">{formatTanggal(tanggalSesi(s.tanggal_pelaksanaan))}</span> },
     { key: "peserta", header: "Peserta", cell: (s) => <span className="whitespace-nowrap text-slate-600">{s.jumlah_peserta} Siswa</span> },
     { key: "status", header: "Status", card: "badge", cell: (s) => <SessionStatusBadge status={s.status} /> },
     {
@@ -138,7 +143,7 @@ export default function ResultsListScreen({
                   value={status}
                   onChange={(e) => {
                     setStatus(e.target.value as SessionStatus | "");
-                    setPage(1);
+                    pager.setPage(1);
                   }}
                   aria-label="Filter status sesi"
                   className="appearance-none rounded-lg border border-slate-200 bg-white py-2 pr-8 pl-3 text-sm text-slate-700 outline-none focus:border-[#3159DB]"
@@ -153,6 +158,40 @@ export default function ResultsListScreen({
                 <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
               </div>
             )}
+            {/* Tombol "Pilih Tanggal" membuka pemilih tanggal bawaan browser dari input tersembunyi. */}
+            <label className="relative inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs transition hover:bg-slate-50">
+              <CalendarIcon className="h-4 w-4 text-slate-500" />
+              <span className={tanggal ? "text-slate-700" : "text-slate-500"}>{tanggal ? formatTanggal(tanggalSesi(tanggal)) : "Pilih Tanggal"}</span>
+              <input
+                type="date"
+                value={tanggal}
+                onChange={(e) => {
+                  setTanggal(e.target.value);
+                  pager.setPage(1);
+                }}
+                onClick={(e) => e.currentTarget.showPicker?.()}
+                aria-label="Pilih tanggal"
+                className="absolute inset-0 cursor-pointer opacity-0"
+              />
+            </label>
+            {tanggal && (
+              <button onClick={() => setTanggal("")} className="text-xs font-medium text-[#3159DB] hover:underline">
+                Hapus tanggal
+              </button>
+            )}
+            <label className="flex w-full items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 sm:w-72">
+              <SearchIcon className="h-4 w-4 shrink-0 text-slate-400" />
+              <input
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  pager.setPage(1);
+                }}
+                placeholder="Cari kode sesi atau tes..."
+                aria-label="Cari sesi"
+                className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-slate-400"
+              />
+            </label>
             <div className="ml-auto">
               <ExportButton busy={exporting} onClick={exportCsv} />
             </div>
@@ -173,7 +212,7 @@ export default function ResultsListScreen({
             empty={loading ? "Memuat sesi..." : "Tidak ada sesi yang cocok."}
           />
         )}
-        <Pagination {...serverPager(data?.pagination, rows.length)} unit="data" onChange={setPage} />
+        {filtered.length > 0 && <Pagination {...pager} unit="data" onChange={pager.setPage} />}
       </Card>
     </>
   );
