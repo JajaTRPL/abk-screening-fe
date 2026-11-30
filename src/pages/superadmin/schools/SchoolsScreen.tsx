@@ -7,7 +7,7 @@ import Modal from "../../../components/ui/Modal";
 import PageHeader from "../../../components/ui/PageHeader";
 import Pagination from "../../../components/ui/Pagination";
 import StartButton from "../../../components/ui/StartButton";
-import { useToast } from "../../../components/ui/Toast";
+import { notifyCorner as toast } from "../../../lib/notify";
 import { errorMessage } from "../../../lib/api";
 import { formatTanggal } from "../../../lib/school";
 import type { SchoolAccount } from "../../../lib/superadmin";
@@ -27,7 +27,6 @@ interface Props {
 }
 
 export default function SchoolsScreen({ token, onAdd, onEdit, onOpen }: Props) {
-  const toast = useToast();
   const [status, setStatus] = useState<"" | "aktif" | "nonaktif">("");
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
@@ -219,21 +218,22 @@ function DeleteSchoolDialog({
   onDeactivate: () => void;
 }) {
   const adaSesi = school.totalSesi > 0;
-  const btnCancel = "rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50";
+  const btnCancel = "rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50";
   return (
-    <Modal title={adaSesi ? "Sekolah tidak dapat dihapus" : "Hapus sekolah?"} onClose={onCancel} size="sm">
-      <p className="text-sm font-semibold text-slate-900">{school.nama}</p>
+    <Modal title={adaSesi ? "Sekolah tidak dapat dihapus" : "Hapus sekolah?"} onClose={onCancel}>
+      <p className="text-sm font-semibold text-slate-800">{school.nama}</p>
       {adaSesi ? (
-        <p className="mt-2 text-sm text-slate-500">
+        <p className="mt-3 text-sm leading-relaxed text-slate-500">
           Sekolah ini sudah memiliki {school.totalSesi} sesi skrining. Agar hasil skrining anak tetap tersimpan, sekolah tidak dapat dihapus.
           {school.aktif ? " Nonaktifkan sekolah agar akunnya tidak dapat login lagi." : " Sekolah ini sudah nonaktif."}
         </p>
       ) : (
-        <p className="mt-2 text-sm text-slate-500">
-          Penghapusan sekolah bersifat permanen dan tidak dapat dibatalkan. Akun sekolah beserta data kelas dan siswanya akan ikut terhapus.
+        <p className="mt-3 text-sm leading-relaxed text-slate-500">
+          Penghapusan sekolah bersifat permanen dan tidak dapat dibatalkan. Seluruh data terkait sekolah, termasuk akun, sesi
+          skrining, dan hasil skrining anak, akan ikut terhapus.
         </p>
       )}
-      <div className="mt-5 flex justify-end gap-2">
+      <div className="mt-6 flex justify-end gap-3">
         <button onClick={onCancel} className={btnCancel}>
           {adaSesi && !school.aktif ? "Tutup" : "Batal"}
         </button>

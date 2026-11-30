@@ -74,3 +74,16 @@ export function ringkasAlamat(alamat: string | null | undefined) {
   if (!p.kecamatan) return p.jalan || "–";
   return `${p.kecamatan}, ${p.kota.replace(/^(Kota|Kabupaten|Kab\.)\s+/i, "")}`;
 }
+
+/** Kabupaten/kota → daftar kecamatan untuk satu provinsi (data Kepmendagri, lihat wilayah-data/). */
+export type DataWilayah = Record<string, string[]>;
+
+const FILE_WILAYAH = import.meta.glob<DataWilayah>("./wilayah-data/*.json", { import: "default" });
+
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+/** Memuat kabupaten/kota dan kecamatan satu provinsi; file per provinsi dimuat saat dibutuhkan. */
+export async function muatWilayah(provinsi: string): Promise<DataWilayah> {
+  const load = FILE_WILAYAH[`./wilayah-data/${slug(provinsi)}.json`];
+  return load ? load() : {};
+}

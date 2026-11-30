@@ -1,12 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Card, Field, Toggle } from "../../../components/ui/Form";
-import { EyeIcon, EyeOffIcon } from "../../../components/ui/Icons";
+import { ChevronDownIcon, EyeIcon, EyeOffIcon } from "../../../components/ui/Icons";
 import PageHeader from "../../../components/ui/PageHeader";
-import { useToast } from "../../../components/ui/Toast";
+import { notifyCorner as toast } from "../../../lib/notify";
 import { errorMessage } from "../../../lib/api";
 import type { SchoolAccount } from "../../../lib/superadmin";
 import { createSchool, updateSchool } from "../../../lib/superadminApi";
-import { ALAMAT_MAX, PROVINSI, gabungAlamat, pecahAlamat } from "../../../lib/wilayah";
+import { ALAMAT_MAX, PROVINSI, gabungAlamat, muatWilayah, pecahAlamat, type DataWilayah } from "../../../lib/wilayah";
 
 interface Props {
   token: string;
@@ -19,10 +19,47 @@ interface Props {
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const input =
-  "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#3159DB] focus:ring-4 focus:ring-[#3159DB]/15";
+  "w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-[#3159DB] focus:ring-4 focus:ring-[#3159DB]/15 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400";
+
+/** Dropdown dengan panah kustom; nilai lama yang tidak ada di daftar tetap ditampilkan agar tidak hilang. */
+function Select({
+  id,
+  value,
+  onChange,
+  placeholder,
+  options,
+  disabled,
+}: {
+  id: string;
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+  options: string[];
+  disabled?: boolean;
+}) {
+  const list = value && !options.includes(value) ? [value, ...options] : options;
+  return (
+    <div className="relative">
+      <select
+        id={id}
+        value={value}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value)}
+        className={`${input.replace("text-slate-900", value ? "text-slate-900" : "text-slate-400")} appearance-none pr-10`}
+      >
+        <option value="">{placeholder}</option>
+        {list.map((o) => (
+          <option key={o} value={o} className="text-slate-900">
+            {o}
+          </option>
+        ))}
+      </select>
+      <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-slate-500" />
+    </div>
+  );
+}
 
 export default function SchoolFormScreen({ token, school, onBack, onSaved }: Props) {
-  const toast = useToast();
   const isNew = school === null;
   const awal = pecahAlamat(school?.alamat);
   const [nama, setNama] = useState(school?.nama ?? "");
@@ -37,6 +74,28 @@ export default function SchoolFormScreen({ token, school, onBack, onSaved }: Pro
   const [aktif, setAktif] = useState(school?.aktif ?? true);
   const [touched, setTouched] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [wilayah, setWilayah] = useState<DataWilayah>({});
+
+  // Daftar kabupaten/kota & kecamatan mengikuti provinsi terpilih.
+  useEffect(() => {
+    let batal = false;
+    setWilayah({});
+    if (provinsi) void muatWilayah(provinsi).then((d) => !batal && setWilayah(d));
+    return () => {
+      batal = true;
+    };
+  }, [provinsi]);
+
+  function pilihProvinsi(v: string) {
+    setProvinsi(v);
+    setKota("");
+    setKecamatan("");
+  }
+
+  function pilihKota(v: string) {
+    setKota(v);
+    setKecamatan("");
+  }
 
   const emailLower = email.trim().toLowerCase();
   const alamat = gabungAlamat({ jalan, kecamatan, kota, provinsi });
@@ -46,8 +105,8 @@ export default function SchoolFormScreen({ token, school, onBack, onSaved }: Pro
     npsn: !/^\d{8}$/.test(npsn) ? "NPSN harus terdiri dari 8 digit angka." : null,
     jalan: !jalan.trim() ? "Alamat lengkap wajib diisi." : alamat.length > ALAMAT_MAX ? `Alamat terlalu panjang (maks. ${ALAMAT_MAX} karakter termasuk wilayah).` : null,
     provinsi: !provinsi ? "Pilih provinsi." : null,
-    kota: !kota.trim() ? "Kabupaten/kota wajib diisi." : kota.includes(",") ? "Jangan gunakan tanda koma." : null,
-    kecamatan: !kecamatan.trim() ? "Kecamatan wajib diisi." : kecamatan.includes(",") ? "Jangan gunakan tanda koma." : null,
+    kota: !kota ? "Pilih kabupaten/kota." : null,
+    kecamatan: !kecamatan ? "Pilih kecamatan." : null,
     email: !EMAIL_RE.test(emailLower) ? "Format email tidak valid." : null,
     password: (isNew || password) && password.length < 6 ? "Password minimal 6 karakter." : null,
   };
@@ -87,9 +146,9 @@ export default function SchoolFormScreen({ token, school, onBack, onSaved }: Pro
         subtitle="Lengkapi identitas sekolah dan informasi akun sekolah."
       />
 
-      <Card className="mt-6 p-5 sm:p-6">
-        <h2 className="text-sm font-bold text-slate-900">Informasi Sekolah</h2>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+      <Card className="mt-6 p-5 sm:p-7">
+        <h2 className="text-base font-bold text-slate-900">Informasi Sekolah</h2>
+        <div className="mt-5 grid gap-x-4 gap-y-5 sm:grid-cols-2">
           <Field label="Nama Sekolah" htmlFor="sch-nama" required error={show(errors.nama)}>
             <input id="sch-nama" value={nama} maxLength={150} onChange={(e) => setNama(e.target.value)} placeholder="Masukkan nama sekolah..." className={input} />
           </Field>
@@ -104,33 +163,40 @@ export default function SchoolFormScreen({ token, school, onBack, onSaved }: Pro
               className={input}
             />
           </Field>
+          <div className="sm:col-span-2">
+            <Field label="Alamat Lengkap" htmlFor="sch-jalan" required error={show(errors.jalan)}>
+              <input id="sch-jalan" value={jalan} onChange={(e) => setJalan(e.target.value)} placeholder="Masukkan alamat lengkap..." className={input} />
+            </Field>
+          </div>
         </div>
-        <div className="mt-4">
-          <Field label="Alamat Lengkap" htmlFor="sch-jalan" required error={show(errors.jalan)} hint="Nama jalan, nomor, RT/RW.">
-            <input id="sch-jalan" value={jalan} onChange={(e) => setJalan(e.target.value)} placeholder="Masukkan alamat lengkap..." className={input} />
-          </Field>
-        </div>
-        <div className="mt-4 grid gap-4 sm:grid-cols-3">
+        <div className="mt-5 grid gap-x-4 gap-y-5 sm:grid-cols-3">
           <Field label="Provinsi" htmlFor="sch-prov" required error={show(errors.provinsi)}>
-            <select id="sch-prov" value={provinsi} onChange={(e) => setProvinsi(e.target.value)} className={input}>
-              <option value="">Pilih provinsi</option>
-              {PROVINSI.map((p) => (
-                <option key={p} value={p}>
-                  {p}
-                </option>
-              ))}
-            </select>
+            <Select id="sch-prov" value={provinsi} onChange={pilihProvinsi} placeholder="Pilih provinsi" options={PROVINSI} />
           </Field>
           <Field label="Kabupaten/Kota" htmlFor="sch-kota" required error={show(errors.kota)}>
-            <input id="sch-kota" value={kota} onChange={(e) => setKota(e.target.value)} placeholder="Contoh: Kota Yogyakarta" className={input} />
+            <Select
+              id="sch-kota"
+              value={kota}
+              onChange={pilihKota}
+              placeholder="Pilih kabupaten/kota"
+              options={Object.keys(wilayah)}
+              disabled={!provinsi}
+            />
           </Field>
           <Field label="Kecamatan" htmlFor="sch-kec" required error={show(errors.kecamatan)}>
-            <input id="sch-kec" value={kecamatan} onChange={(e) => setKecamatan(e.target.value)} placeholder="Contoh: Gondokusuman" className={input} />
+            <Select
+              id="sch-kec"
+              value={kecamatan}
+              onChange={setKecamatan}
+              placeholder="Pilih kecamatan"
+              options={wilayah[kota] ?? []}
+              disabled={!kota}
+            />
           </Field>
         </div>
 
-        <h2 className="mt-7 text-sm font-bold text-slate-900">Informasi Akun Sekolah</h2>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <h2 className="mt-8 text-base font-bold text-slate-900">Informasi Akun Sekolah</h2>
+        <div className="mt-5 grid gap-x-4 gap-y-5 sm:grid-cols-2">
           <Field label="Email Sekolah" htmlFor="sch-email" required error={show(errors.email)}>
             <input id="sch-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Masukkan alamat email sekolah..." className={input} />
           </Field>
@@ -138,7 +204,7 @@ export default function SchoolFormScreen({ token, school, onBack, onSaved }: Pro
             label={isNew ? "Password" : "Password Baru (opsional)"}
             htmlFor="sch-pw"
             required={isNew}
-            hint={isNew ? "Minimal 6 karakter." : "Kosongkan jika tidak ingin mengubah password."}
+            hint={isNew ? undefined : "Kosongkan jika tidak ingin mengubah password."}
             error={show(errors.password)}
           >
             <div className="relative">
@@ -163,18 +229,18 @@ export default function SchoolFormScreen({ token, school, onBack, onSaved }: Pro
           </Field>
         </div>
 
-        <div className="mt-5 max-w-sm">
+        <div className="mt-6">
           <Toggle checked={aktif} onChange={setAktif} label="Status Sekolah" description={aktif ? "Aktif" : "Nonaktif, sekolah tidak dapat login"} />
         </div>
 
-        <div className="mt-6 flex justify-end gap-2">
-          <button type="button" onClick={onBack} className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50">
+        <div className="mt-7 flex justify-end gap-3">
+          <button type="button" onClick={onBack} className="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50">
             Batal
           </button>
           <button
             type="submit"
             disabled={saving}
-            className="rounded-lg bg-[#3159DB] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#2849b8] disabled:cursor-not-allowed disabled:opacity-60"
+            className="rounded-lg bg-[#3159DB] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#2849b8] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {saving ? "Menyimpan..." : isNew ? "Simpan Sekolah" : "Simpan Perubahan"}
           </button>

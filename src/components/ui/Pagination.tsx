@@ -23,6 +23,21 @@ export function usePagination<T>(items: T[], perPage: number) {
   };
 }
 
+/** Nomor halaman yang ditampilkan: selalu halaman pertama, terakhir, dan tetangga halaman aktif; sisanya jadi "…". */
+function pageItems(page: number, pages: number): (number | null)[] {
+  if (pages <= 5) return Array.from({ length: pages }, (_, i) => i + 1);
+  const keep = new Set([1, pages, page - 1, page, page + 1].filter((n) => n >= 1 && n <= pages));
+  const out: (number | null)[] = [];
+  let prev = 0;
+  for (const n of [...keep].sort((a, b) => a - b)) {
+    if (n - prev === 2) out.push(n - 1);
+    else if (n - prev > 2) out.push(null);
+    out.push(n);
+    prev = n;
+  }
+  return out;
+}
+
 interface Props {
   page: number;
   pages: number;
@@ -39,7 +54,7 @@ export default function Pagination({ page, pages, from, to, total, unit, onChang
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 px-2 pt-3 text-xs text-slate-500">
       <span>
-        Menampilkan {from}–{to} dari {total} {unit}
+        Menampilkan {from}-{to} dari {total} {unit}
       </span>
       <div className="flex items-center gap-1">
         <button
@@ -50,7 +65,12 @@ export default function Pagination({ page, pages, from, to, total, unit, onChang
         >
           <ChevronLeftIcon className="h-3.5 w-3.5" />
         </button>
-        {Array.from({ length: pages }, (_, i) => i + 1).map((n) => (
+        {pageItems(page, pages).map((n, i) =>
+          n === null ? (
+            <span key={`gap-${i}`} className={`${btn} border-slate-200 text-slate-400`} aria-hidden="true">
+              …
+            </span>
+          ) : (
           <button
             key={n}
             onClick={() => onChange(n)}
@@ -62,7 +82,8 @@ export default function Pagination({ page, pages, from, to, total, unit, onChang
           >
             {n}
           </button>
-        ))}
+          ),
+        )}
         <button
           onClick={() => onChange(page + 1)}
           disabled={page === pages}
