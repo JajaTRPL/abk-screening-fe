@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { setUnauthorizedHandler } from "./lib/api";
 import { clearSession, fetchMe, loadSession, logout, saveSession, type Session } from "./lib/auth";
+import { notify } from "./lib/notify";
 import LoginScreen, { type DemoAccount } from "./pages/auth/LoginScreen";
 import HeroScreen from "./pages/landing/HeroScreen";
 import SchoolApp from "./pages/school/SchoolApp";
@@ -8,6 +9,14 @@ import StudentApp from "./pages/student/StudentApp";
 import SuperAdminApp from "./pages/superadmin/SuperAdminApp";
 
 type Stage = "hero" | "login" | "school" | "superadmin" | "student";
+
+/** Halaman publik disimpan di hash URL (#/login, #/skrining) agar tetap sama setelah reload. */
+const HASH: Partial<Record<Stage, string>> = { login: "#/login", student: "#/skrining" };
+
+function stageFromHash(): Stage {
+  const found = (Object.entries(HASH) as [Stage, string][]).find(([, h]) => h === window.location.hash);
+  return found ? found[0] : "hero";
+}
 
 /** Akun demo dari seed backend. Password = SEED_PASSWORD di .env backend (isi VITE_DEMO_PASSWORD di .env.local). */
 const DEMO_PASSWORD = import.meta.env.VITE_DEMO_PASSWORD ?? "";
@@ -18,11 +27,15 @@ const DEMO_ACCOUNTS: DemoAccount[] = [
 
 /** Menentukan bagian aplikasi yang tampil: beranda, login, sekolah, super admin, atau orang tua/wali. */
 export default function App() {
-  const [stage, setStage] = useState<Stage>("hero");
+  const [stage, setStage] = useState<Stage>(stageFromHash);
   const [session, setSession] = useState<Session | null>(null);
 
   function go(next: Stage) {
     setStage(next);
+    const hash = HASH[next] ?? "";
+    if (window.location.hash !== hash) {
+      window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}${hash}`);
+    }
     window.scrollTo({ top: 0 });
   }
 
@@ -36,6 +49,7 @@ export default function App() {
     if (session) void logout(session.token);
     clearSession();
     setSession(null);
+    notify.success("Berhasil keluar", "Sampai jumpa lagi!");
     go("hero");
   }
 
@@ -44,6 +58,7 @@ export default function App() {
     setUnauthorizedHandler(() => {
       clearSession();
       setSession(null);
+      notify.info("Sesi berakhir", "Silakan masuk kembali untuk melanjutkan.");
       go("login");
     });
     return () => setUnauthorizedHandler(null);
