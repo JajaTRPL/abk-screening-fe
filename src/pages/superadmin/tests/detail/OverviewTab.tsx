@@ -6,6 +6,7 @@ import { notifyCorner as toast } from "../../../../lib/notify";
 import { errorMessage } from "../../../../lib/api";
 import { testLevelLabel } from "../../../../lib/superadmin";
 import { updateTestOverview } from "../../../../lib/testsApi";
+import { useBlurred } from "../../../../lib/useBlurred";
 import TestInfoFields, { hasTestInfoError, type TestInfo } from "../TestInfoFields";
 import DomainDonut from "./DomainDonut";
 import type { TabProps } from "./TestDetailScreen";
@@ -15,12 +16,18 @@ export default function OverviewTab({ token, test, onChanged }: TabProps) {
   const [touched, setTouched] = useState(false);
   const [saving, setSaving] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
+  const blurred = useBlurred();
+  // Simpan aktif hanya bila valid dan ada perubahan.
+  const valid = !!draft && !hasTestInfoError(draft, false);
+  const berubah =
+    !!draft && (draft.nama.trim() !== test.nama || draft.deskripsi.trim() !== (test.deskripsi ?? "") || draft.aktif !== test.aktif);
 
   const perDomain = test.persebaran_soal.filter((c) => c.jumlah_soal > 0);
 
   function startEdit() {
     setDraft({ nama: test.nama, level: test.level, deskripsi: test.deskripsi, aktif: test.aktif, domainId: test.domain?.id ?? null });
     setTouched(false);
+    blurred.reset();
     setServerError(null);
   }
 
@@ -60,17 +67,17 @@ export default function OverviewTab({ token, test, onChanged }: TabProps) {
         </div>
 
         {draft ? (
-          <form onSubmit={save} noValidate className="mt-4 space-y-4">
+          <form onSubmit={save} noValidate onBlurCapture={blurred.onBlurCapture} className="mt-4 space-y-4">
             <TestInfoFields
               value={draft}
               onChange={setDraft}
-              showErrors={touched}
+              showErrors={(id) => touched || blurred.seen(id)}
               statusHint="Tes aktif dapat digunakan untuk pelaksanaan skrining"
             />
             {serverError && <ErrorBanner message={serverError} />}
             <FormActions
               onCancel={() => setDraft(null)}
-              disabled={saving}
+              disabled={saving || !valid || !berubah}
               submitLabel={saving ? "Menyimpan..." : "Simpan Perubahan"}
               align="start"
             />

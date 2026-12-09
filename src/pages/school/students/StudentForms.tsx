@@ -3,6 +3,7 @@ import { Card, Field } from "../../../components/ui/Form";
 import { ArrowLeftIcon, ChevronDownIcon } from "../../../components/ui/Icons";
 import PageHeader from "../../../components/ui/PageHeader";
 import { useApi } from "../../../lib/useApi";
+import { useBlurred } from "../../../lib/useBlurred";
 import Modal, { ConfirmDialog } from "../../../components/ui/Modal";
 import { errorMessage } from "../../../lib/api";
 import {
@@ -201,7 +202,9 @@ export function StudentFormScreen({
     }
   }
 
-  const err = (k: keyof typeof errors) => (touched ? errors[k] : null);
+  const blurred = useBlurred();
+  const err = (k: keyof typeof errors) => (touched || blurred.seen(`stu-${k}`) ? errors[k] : null);
+  const valid = !Object.values(errors).some(Boolean);
 
   // Nama kelas saja ("5A"); tahun ajaran ditambahkan hanya bila ada nama kelas yang sama di tahun lain.
   const labelKelas = (k: KelasDto) => (kelasList.filter((x) => x.nama === k.nama).length > 1 ? `${k.nama} (${k.tahun_ajaran})` : k.nama);
@@ -216,7 +219,7 @@ export function StudentFormScreen({
           : "Pilih kelas yang sudah ada, atau pilih + Tambah Kelas Baru.";
 
   return (
-    <form onSubmit={submit} noValidate>
+    <form onSubmit={submit} noValidate onBlurCapture={blurred.onBlurCapture}>
       <button type="button" onClick={onBack} className="mb-4 inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-slate-800">
         <ArrowLeftIcon className="h-3.5 w-3.5" />
         {backLabel}
@@ -312,8 +315,8 @@ export function StudentFormScreen({
         </button>
         <button
           type="submit"
-          disabled={saving}
-          className="rounded-lg bg-[#3159DB] px-5 py-2 text-sm font-semibold text-white transition hover:bg-[#2849b8] disabled:cursor-not-allowed disabled:opacity-60"
+          disabled={saving || !valid}
+          className="rounded-lg bg-[#3159DB] px-5 py-2 text-sm font-semibold text-white transition hover:bg-[#2849b8] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
         >
           {saving ? "Menyimpan..." : siswa ? "Simpan Perubahan" : "Simpan Siswa"}
         </button>
@@ -392,9 +395,13 @@ function KelasBaruInline({ token, onCancel, onCreated }: { token: string; onCanc
         placeholder="Contoh: 6B"
         className={`${pageInput} mt-1.5`}
       />
-      {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
+      {error ? (
+        <p className="mt-1 text-xs text-red-600">{error}</p>
+      ) : key && !tingkat ? (
+        <p className="mt-1 text-xs text-red-600">Nama kelas diawali tingkat 1–6, contoh: 6B.</p>
+      ) : null}
       <div className="mt-3 flex gap-2">
-        <button type="button" onClick={() => void tambah()} disabled={saving} className="rounded-lg bg-[#3159DB] px-4 py-2 text-sm font-semibold text-white hover:bg-[#2849b8] disabled:opacity-60">
+        <button type="button" onClick={() => void tambah()} disabled={saving || !key || !tingkat} className="rounded-lg bg-[#3159DB] px-4 py-2 text-sm font-semibold text-white hover:bg-[#2849b8] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400">
           {saving ? "Menambahkan..." : "Tambahkan Kelas"}
         </button>
         <button type="button" onClick={onCancel} className="rounded-lg px-3 py-2 text-sm font-medium text-slate-500 hover:bg-white">

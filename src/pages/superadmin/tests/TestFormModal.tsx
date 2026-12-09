@@ -5,6 +5,7 @@ import { notifyCorner as toast } from "../../../lib/notify";
 import { errorMessage } from "../../../lib/api";
 import { createTest, fetchKategori } from "../../../lib/testsApi";
 import { useApi } from "../../../lib/useApi";
+import { useBlurred } from "../../../lib/useBlurred";
 import TestInfoFields, { hasTestInfoError, type TestInfo } from "./TestInfoFields";
 
 interface Props {
@@ -19,6 +20,8 @@ export default function TestFormModal({ token, onClose, onSaved }: Props) {
   const [touched, setTouched] = useState(false);
   const [saving, setSaving] = useState(false);
   const { data: domains } = useApi((signal) => fetchKategori(token, signal), [token]);
+  const blurred = useBlurred();
+  const valid = !hasTestInfoError(info, true);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -43,16 +46,16 @@ export default function TestFormModal({ token, onClose, onSaved }: Props) {
 
   return (
     <Modal title="Tambah Tes Skrining Baru" onClose={onClose}>
-      <form onSubmit={submit} noValidate className="space-y-4">
+      <form onSubmit={submit} noValidate onBlurCapture={blurred.onBlurCapture} className="space-y-4">
         <TestInfoFields
           creating
           domains={domains ?? []}
           value={info}
           onChange={setInfo}
-          showErrors={touched}
+          showErrors={(id) => touched || blurred.seen(id)}
           statusHint="Tes dapat digunakan setelah dibuat aktif"
         />
-        <FormActions onCancel={onClose} disabled={saving} submitLabel={saving ? "Menyimpan..." : "Simpan Tes Skrining"} />
+        <FormActions onCancel={onClose} disabled={saving || !valid} submitLabel={saving ? "Menyimpan..." : "Simpan Tes Skrining"} />
       </form>
     </Modal>
   );

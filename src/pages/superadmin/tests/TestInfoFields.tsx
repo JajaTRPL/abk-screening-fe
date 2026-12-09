@@ -37,14 +37,22 @@ export default function TestInfoFields({
 }: {
   value: TestInfo;
   onChange: (v: TestInfo) => void;
-  showErrors: boolean;
+  /** true = semua error tampil; fungsi = per isian (id elemen), mis. setelah isian ditinggalkan. */
+  showErrors: boolean | ((id: string) => boolean);
   statusHint: string;
   /** true = tes baru: level dan domain masih bisa dipilih. Setelah dibuat keduanya terkunci. */
   creating?: boolean;
   domains?: Kategori[];
 }) {
   const set = <K extends keyof TestInfo>(k: K, v: TestInfo[K]) => onChange({ ...value, [k]: v });
-  const errors = showErrors ? testInfoErrors(value, creating) : null;
+  const semua = testInfoErrors(value, creating);
+  const tampil = (id: string) => (typeof showErrors === "function" ? showErrors(id) : showErrors);
+  const errors = {
+    nama: tampil("test-nama") ? semua.nama : null,
+    level: tampil("test-level") ? semua.level : null,
+    domain: tampil("test-domain") ? semua.domain : null,
+    deskripsi: tampil("test-desc") ? semua.deskripsi : null,
+  };
 
   const namaField = (
     <Field label="Nama Tes" htmlFor="test-nama" required error={errors?.nama} hint={creating ? "Maks. 150 karakter." : undefined}>

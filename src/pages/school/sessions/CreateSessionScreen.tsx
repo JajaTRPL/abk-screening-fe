@@ -5,6 +5,7 @@ import PageHeader from "../../../components/ui/PageHeader";
 import { errorMessage } from "../../../lib/api";
 import { createSesi, fetchTesPilihan } from "../../../lib/schoolApi";
 import { useApi } from "../../../lib/useApi";
+import { useBlurred } from "../../../lib/useBlurred";
 
 interface Props {
   token: string;
@@ -31,6 +32,8 @@ export default function CreateSessionScreen({ token, onCancel, onCreated }: Prop
     nama: nama.trim().length < 3 ? "Nama sesi minimal 3 karakter." : null,
     tes: tesId === null ? "Tes skrining wajib dipilih." : null,
   };
+  const blurred = useBlurred();
+  const valid = !errors.nama && !errors.tes;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -48,7 +51,7 @@ export default function CreateSessionScreen({ token, onCancel, onCreated }: Prop
   }
 
   return (
-    <form onSubmit={submit} noValidate>
+    <form onSubmit={submit} noValidate onBlurCapture={blurred.onBlurCapture}>
       <PageHeader title="Buat Sesi Skrining" subtitle="Lengkapi rincian detail sesi untuk siswa Anda." />
 
       <Card className="mt-6 max-w-2xl space-y-5 p-5 sm:p-6">
@@ -79,7 +82,7 @@ export default function CreateSessionScreen({ token, onCancel, onCreated }: Prop
             <p className="mt-1.5 text-xs text-red-600">{tes.error}</p>
           ) : !tes.loading && daftarTes.length === 0 ? (
             <p className="mt-1.5 text-xs text-red-600">Belum ada tes skrining awal yang aktif. Hubungi Super Admin.</p>
-          ) : touched && errors.tes ? (
+          ) : (touched || blurred.seen("ses-tes")) && errors.tes ? (
             <p className="mt-1.5 text-xs text-red-600">{errors.tes}</p>
           ) : (
             <p className="mt-1.5 text-xs text-slate-400">Tes tidak dapat diganti setelah sesi dibuat.</p>
@@ -98,7 +101,7 @@ export default function CreateSessionScreen({ token, onCancel, onCreated }: Prop
             placeholder="Skrining Kelas 5 TA 2026/2027"
             className={`${inputClass} mt-2`}
           />
-          {touched && errors.nama ? (
+          {(touched || blurred.seen("ses-nama")) && errors.nama ? (
             <p className="mt-1.5 text-xs text-red-600">{errors.nama}</p>
           ) : (
             <p className="mt-1.5 text-xs text-slate-400">Contoh: Skrining Semester Ganjil TA 2026/2027</p>
@@ -118,8 +121,8 @@ export default function CreateSessionScreen({ token, onCancel, onCreated }: Prop
         </button>
         <button
           type="submit"
-          disabled={saving}
-          className="rounded-lg bg-[#3159DB] px-5 py-2 text-sm font-semibold text-white transition hover:bg-[#2849b8] disabled:cursor-not-allowed disabled:opacity-60"
+          disabled={saving || !valid}
+          className="rounded-lg bg-[#3159DB] px-5 py-2 text-sm font-semibold text-white transition hover:bg-[#2849b8] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
         >
           {saving ? "Menyimpan..." : "Buat Sesi"}
         </button>

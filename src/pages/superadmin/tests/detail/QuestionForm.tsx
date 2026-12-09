@@ -4,6 +4,7 @@ import { Card, Field, FormActions, Toggle, inputClass } from "../../../../compon
 import { ChevronDownIcon, PlusIcon, TrashIcon } from "../../../../components/ui/Icons";
 import { errorMessage } from "../../../../lib/api";
 import { notifyCorner as toast } from "../../../../lib/notify";
+import { useBlurred } from "../../../../lib/useBlurred";
 import {
   createQuestion,
   updateQuestion,
@@ -160,7 +161,11 @@ export default function QuestionForm({ token, test, question, domains, onCancel,
             ? "Skor jawaban berupa bilangan bulat 0 atau lebih."
             : null,
   };
-  const show = (e: string | null) => (touched ? e : null);
+  const blurred = useBlurred();
+  const [opsiDilihat, setOpsiDilihat] = useState(false);
+  const valid = !Object.values(errors).some(Boolean);
+  /** Error tampil setelah submit atau setelah isian (id) ditinggalkan; "opsi" = salah satu isian pilihan jawaban. */
+  const show = (e: string | null, id: string) => (touched || (id === "opsi" ? opsiDilihat : blurred.seen(id)) ? e : null);
 
   function chooseType(t: AnswerType) {
     setTipe(t);
@@ -240,9 +245,17 @@ export default function QuestionForm({ token, test, question, domains, onCancel,
         </p>
       )}
 
-      <form onSubmit={submit} noValidate className="mt-5 space-y-5">
+      <form
+        onSubmit={submit}
+        noValidate
+        onBlurCapture={(e) => {
+          blurred.onBlurCapture(e);
+          if ((e.target as HTMLElement).id.startsWith("opsi-")) setOpsiDilihat(true);
+        }}
+        className="mt-5 space-y-5"
+      >
         {level1 ? (
-          <Field label="Nama Domain" htmlFor="q-domain" required error={show(errors.domain)}>
+          <Field label="Nama Domain" htmlFor="q-domain" required error={show(errors.domain, "q-domain")}>
             <SelectBox id="q-domain" value={domainId} onChange={(e) => setDomainId(e.target.value ? Number(e.target.value) : "")}>
               <option value="" disabled>
                 Pilih nama domain
@@ -295,7 +308,7 @@ export default function QuestionForm({ token, test, question, domains, onCancel,
           />
         </Field>
 
-        <Field label="Pertanyaan" htmlFor="q-teks" required error={show(errors.teks)}>
+        <Field label="Pertanyaan" htmlFor="q-teks" required error={show(errors.teks, "q-teks")}>
           <textarea
             id="q-teks"
             rows={3}
@@ -306,7 +319,7 @@ export default function QuestionForm({ token, test, question, domains, onCancel,
           />
         </Field>
 
-        <Field label="Pilihan Jawaban" required error={show(errors.opsi)}>
+        <Field label="Pilihan Jawaban" required error={show(errors.opsi, "opsi")}>
           <div className="space-y-3">
             {opsi.map((o, i) =>
               simple ? (
@@ -453,7 +466,7 @@ export default function QuestionForm({ token, test, question, domains, onCancel,
         {serverError && <ErrorBanner message={serverError} />}
         <FormActions
           onCancel={onCancel}
-          disabled={saving}
+          disabled={saving || !valid}
           submitLabel={saving ? "Menyimpan..." : isNew ? "Simpan Pertanyaan" : "Simpan Perubahan"}
         />
       </form>

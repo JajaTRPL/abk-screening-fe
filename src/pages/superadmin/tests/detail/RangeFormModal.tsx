@@ -4,6 +4,7 @@ import { Field, inputClass } from "../../../../components/ui/Form";
 import Modal from "../../../../components/ui/Modal";
 import { errorMessage } from "../../../../lib/api";
 import { notifyCorner as toast } from "../../../../lib/notify";
+import { useBlurred } from "../../../../lib/useBlurred";
 import { createRange, updateRange, type ScoreRangeDto } from "../../../../lib/testsApi";
 import { SelectBox } from "./DomainScoring";
 
@@ -48,6 +49,15 @@ export default function RangeFormModal({ token, testId, range, others, keluaran,
 
   const rangeError = validateRange(min, max, others);
   const labelError = kategori.trim() === "" ? "Pilih kategori hasil." : null;
+  const blurred = useBlurred();
+  // Saat edit, simpan aktif hanya bila ada perubahan.
+  const berubah =
+    isNew ||
+    kategori.trim() !== range.kategori ||
+    Number(min) !== range.skor_min ||
+    (max.trim() === "" ? null : Number(max)) !== (range.skor_max ?? null);
+  const canSave = !rangeError && !labelError && berubah && !saving;
+  const showRange = touched || blurred.seen("rg-min") || blurred.seen("rg-max");
   const options = range && !KATEGORI.includes(range.kategori) ? [range.kategori, ...KATEGORI] : KATEGORI;
   const readOnly = `${inputClass.replace("bg-white", "bg-slate-100").replace("text-slate-900", "text-slate-700")} cursor-not-allowed`;
 
@@ -75,7 +85,7 @@ export default function RangeFormModal({ token, testId, range, others, keluaran,
 
   return (
     <Modal title={isNew ? "Tambah Rentang Domain" : "Edit Rentang Domain"} onClose={onClose}>
-      <form onSubmit={submit} noValidate className="space-y-4">
+      <form onSubmit={submit} noValidate onBlurCapture={blurred.onBlurCapture} className="space-y-4">
         <Field label="Keluaran" htmlFor="rg-keluaran">
           <input id="rg-keluaran" value={keluaran} disabled className={readOnly} />
         </Field>
@@ -88,11 +98,11 @@ export default function RangeFormModal({ token, testId, range, others, keluaran,
               <input id="rg-max" type="number" min={0} step="0.1" value={max} onChange={(e) => setMax(e.target.value)} placeholder="Masukkan nilai" className={inputClass} />
             </Field>
           </div>
-          <p className={`mt-1.5 text-xs ${touched && rangeError ? "text-red-600" : "text-slate-400"}`}>
-            {touched && rangeError ? rangeError : "Kosongkan nilai maksimum untuk rentang terbuka (mis. ≥ 70)."}
+          <p className={`mt-1.5 text-xs ${showRange && rangeError ? "text-red-600" : "text-slate-400"}`}>
+            {showRange && rangeError ? rangeError : "Kosongkan nilai maksimum untuk rentang terbuka (mis. ≥ 70)."}
           </p>
         </div>
-        <Field label="Kategori Hasil" htmlFor="rg-label" required error={touched ? labelError : null}>
+        <Field label="Kategori Hasil" htmlFor="rg-label" required error={touched || blurred.seen("rg-label") ? labelError : null}>
           <SelectBox id="rg-label" value={kategori} onChange={(e) => setKategori(e.target.value)}>
             <option value="" disabled>
               Pilih kategori hasil
@@ -121,7 +131,7 @@ export default function RangeFormModal({ token, testId, range, others, keluaran,
             </button>
             <button
               type="submit"
-              disabled={saving}
+              disabled={!canSave}
               className="rounded-lg bg-[#3159DB] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#2849b8] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
             >
               {saving ? "Menyimpan..." : "Simpan"}
