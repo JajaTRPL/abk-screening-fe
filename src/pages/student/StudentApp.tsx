@@ -48,34 +48,17 @@ interface Sheet {
   soal: LembarSoal;
   /** pertanyaan_id → opsi_jawaban_id */
   answers: Record<number, number>;
-  /** Posisi di daftar pertanyaan yang ditanyakan (lihat `terlihat`). */
   index: number;
-  /** id pertanyaan yang ditanyakan; pertanyaan bercabang muncul/hilang mengikuti jawaban pemicunya. */
-  tampil: Set<number>;
   /** null = skrining awal, angka = tes_skrining_id bagian lanjutan */
   lanjutanId: number | null;
-}
-
-/** Pertanyaan yang ditanyakan, urut nomor. */
-function terlihat(s: Sheet) {
-  return s.soal.pertanyaan.filter((p) => s.tampil.has(p.id));
 }
 
 function toSheet(soal: LembarSoal, lanjutanId: number | null): Sheet {
   const answers: Record<number, number> = {};
   for (const p of soal.pertanyaan) if (p.jawaban_terpilih !== null) answers[p.id] = p.jawaban_terpilih;
-  const tampil = new Set(soal.pertanyaan.filter((p) => p.tampil !== false).map((p) => p.id));
   // Lanjutkan dari butir pertama yang belum dijawab.
-  const firstOpen = soal.pertanyaan.filter((p) => tampil.has(p.id)).findIndex((p) => answers[p.id] === undefined);
-  return { soal, answers, index: firstOpen === -1 ? 0 : firstOpen, tampil, lanjutanId };
-}
-
-/** Perbarui daftar pertanyaan yang ditanyakan tanpa memindahkan pertanyaan yang sedang dibuka. */
-function aturTampil(s: Sheet, ids: number[]): Sheet {
-  const sekarang = terlihat(s)[s.index]?.id;
-  const next = { ...s, tampil: new Set(ids) };
-  const index = terlihat(next).findIndex((p) => p.id === sekarang);
-  return { ...next, index: index === -1 ? Math.min(s.index, Math.max(terlihat(next).length - 1, 0)) : index };
+  const firstOpen = soal.pertanyaan.findIndex((p) => answers[p.id] === undefined);
+  return { soal, answers, index: firstOpen === -1 ? 0 : firstOpen, lanjutanId };
 }
 
 /**
@@ -161,16 +144,11 @@ export default function StudentApp({ onExit }: { onExit: () => void }) {
   }
 
   function jawab(questionId: number, optionId: number) {
-    if (!token || !sheet) return;
-    const soal = sheet.soal;
+    if (!token) return;
     setSheet((s) => (s ? { ...s, answers: { ...s.answers, [questionId]: optionId } } : s));
     setSaveError(null);
     saving.current = saving.current
       .then(() => simpanJawaban(token, questionId, optionId))
-      .then((ids) => {
-        // Abaikan bila lembar sudah berganti sebelum respons datang.
-        if (ids) setSheet((s) => (s && s.soal === soal ? aturTampil(s, ids) : s));
-      })
       .catch((err) => setSaveError(errorMessage(err)));
   }
 
@@ -308,7 +286,7 @@ export default function StudentApp({ onExit }: { onExit: () => void }) {
         <QuestionScreen
           title={sheet!.soal.judul}
           petunjuk={sheet!.soal.petunjuk}
-          questions={terlihat(sheet!)}
+          questions={sheet!.soal.pertanyaan}
           answers={sheet!.answers}
           index={sheet!.index}
           saveError={saveError}
@@ -322,8 +300,8 @@ export default function StudentApp({ onExit }: { onExit: () => void }) {
     case "submit":
       return joined(
         <SubmitConfirmScreen
-          answered={terlihat(sheet!).filter((p) => sheet!.answers[p.id] !== undefined).length}
-          total={terlihat(sheet!).length}
+          answered={sheet!.soal.pertanyaan.filter((p) => sheet!.answers[p.id] !== undefined).length}
+          total={sheet!.soal.pertanyaan.length}
           onReview={() => go("quiz")}
           onSubmit={() => void kirim()}
         />,

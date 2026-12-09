@@ -48,11 +48,6 @@ export interface Pertanyaan {
   kalimat_pengantar: string | null;
   tipe_jawaban: "skala" | "ya_tidak";
   url_gambar: string | null;
-  /**
-   * false = pertanyaan bercabang yang belum memenuhi kondisi pemicunya, jadi tidak ditanyakan.
-   * Tidak ada pada backend lama (anggap ditanyakan).
-   */
-  tampil?: boolean;
   jawaban_terpilih: number | null;
   opsi_jawaban: OpsiJawaban[];
 }
@@ -123,16 +118,12 @@ export async function fetchSoalLevel1(token: string): Promise<LembarSoal> {
   return { ...data, judul: data.nama };
 }
 
-/**
- * Autosave satu jawaban; menjawab ulang butir yang sama menimpa jawabannya.
- * Mengembalikan id pertanyaan yang ditanyakan setelah jawaban ini (percabangan), bila backend mengirimnya.
- */
+/** Autosave satu jawaban; menjawab ulang butir yang sama menimpa jawabannya. */
 export async function simpanJawaban(token: string, pertanyaanId: number, opsiId: number) {
-  const { data } = await api<{ pertanyaan_tampil?: number[] }>(null, `${BASE}/${token}/jawaban`, {
+  await api(null, `${BASE}/${token}/jawaban`, {
     method: "PUT",
     body: { pertanyaan_id: pertanyaanId, opsi_jawaban_id: opsiId },
   });
-  return data?.pertanyaan_tampil;
 }
 
 export async function submitLevel1(token: string) {
