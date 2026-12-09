@@ -43,6 +43,9 @@ interface SekolahDto {
   email: string;
   username: string | null;
   alamat: string | null;
+  provinsi?: string | null;
+  kabupaten_kota?: string | null;
+  kecamatan?: string | null;
   aktif: boolean;
   total_sesi: number;
   created_at: string;
@@ -54,6 +57,9 @@ function toSchool(s: SekolahDto): SchoolAccount {
     nama: s.nama,
     npsn: s.npsn ?? "",
     alamat: s.alamat,
+    provinsi: s.provinsi ?? null,
+    kabupatenKota: s.kabupaten_kota ?? null,
+    kecamatan: s.kecamatan ?? null,
     email: s.email,
     aktif: s.aktif,
     totalSesi: s.total_sesi,
@@ -78,7 +84,11 @@ export async function fetchSchools(token: string, q: SchoolQuery, signal?: Abort
 export interface SchoolInput {
   nama: string;
   npsn: string;
+  /** Alamat gabungan (lihat lib/wilayah.ts), tetap dikirim agar tampilan lama yang membaca alamat tetap jalan. */
   alamat: string;
+  provinsi: string;
+  kabupaten_kota: string;
+  kecamatan: string;
   email: string;
   /** Wajib saat tambah; saat edit kosong = password lama dipertahankan. */
   password?: string;

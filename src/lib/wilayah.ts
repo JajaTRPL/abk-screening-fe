@@ -1,6 +1,6 @@
 /**
- * Alamat sekolah: backend hanya menyimpan satu kolom `alamat` (maks. 255 karakter),
- * jadi jalan, kecamatan, kabupaten/kota, dan provinsi digabung dengan format tetap
+ * Alamat sekolah: backend menyimpan provinsi, kabupaten_kota, dan kecamatan terpisah (kolom Farhan),
+ * tetapi kolom `alamat` (maks. 255 karakter) tetap berisi gabungan dengan format tetap
  * "Jl. Kenanga No. 12, Kec. Gondokusuman, Kota Yogyakarta, DI Yogyakarta" dan dipecah kembali saat diedit.
  */
 

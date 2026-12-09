@@ -61,7 +61,14 @@ function Select({
 
 export default function SchoolFormScreen({ token, school, onBack, onSaved }: Props) {
   const isNew = school === null;
-  const awal = pecahAlamat(school?.alamat);
+  // Kolom wilayah dari backend lebih dulu; data lama tanpa kolom itu dipecah dari alamat gabungan.
+  const pecah = pecahAlamat(school?.alamat);
+  const awal = {
+    jalan: pecah.jalan,
+    provinsi: school?.provinsi || pecah.provinsi,
+    kota: school?.kabupatenKota || pecah.kota,
+    kecamatan: school?.kecamatan || pecah.kecamatan,
+  };
   const [nama, setNama] = useState(school?.nama ?? "");
   const [npsn, setNpsn] = useState(school?.npsn ?? "");
   const [jalan, setJalan] = useState(awal.jalan);
@@ -119,7 +126,7 @@ export default function SchoolFormScreen({ token, school, onBack, onSaved }: Pro
     if (!valid || saving) return;
     setSaving(true);
     try {
-      const body = { nama: nama.trim(), npsn, alamat, email: emailLower, password, aktif };
+      const body = { nama: nama.trim(), npsn, alamat, provinsi, kabupaten_kota: kota, kecamatan, email: emailLower, password, aktif };
       if (school) await updateSchool(token, school.id, body);
       else await createSchool(token, body);
       toast.success(isNew ? "Sekolah berhasil ditambahkan." : "Perubahan sekolah berhasil disimpan.");
