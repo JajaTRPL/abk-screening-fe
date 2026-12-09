@@ -11,6 +11,7 @@ import StudentResultScreen from "./results/StudentResultScreen";
 import CreateSessionScreen from "./sessions/CreateSessionScreen";
 import SessionMonitorScreen from "./sessions/SessionMonitorScreen";
 import SessionsScreen from "./sessions/SessionsScreen";
+import SchoolSettingsScreen from "./settings/SchoolSettingsScreen";
 import ClassStudentsScreen from "./students/ClassStudentsScreen";
 import ImportStudentsScreen from "./students/ImportStudentsScreen";
 import StudentDetailScreen from "./students/StudentDetailScreen";
@@ -221,6 +222,8 @@ export default function SchoolApp({ session, onLogout }: { session: Session; onL
         );
       case "results":
         return <ResultsListScreen token={token} onOpen={(id) => show("results", { name: "session-result", sessionId: id })} />;
+      case "settings":
+        return <SchoolSettingsScreen user={user} onLogout={onLogout} />;
     }
   }
 

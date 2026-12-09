@@ -1,110 +1,59 @@
-import { useState } from "react";
 import { Card } from "../../../components/ui/Form";
 import { LogoutIcon } from "../../../components/ui/Icons";
 import PageHeader from "../../../components/ui/PageHeader";
-import { schoolInitials, type School } from "../../../lib/school";
+import type { AuthUser } from "../../../lib/auth";
+import { schoolInitials } from "../../../lib/school";
 
 interface Props {
-  school: School;
-  onSave: (school: School) => void;
+  user: AuthUser;
   onLogout: () => void;
 }
 
-const inputClass =
-  "mt-2 w-full rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-slate-900 outline-none transition focus:border-brand-500 focus:bg-white focus:ring-4 focus:ring-brand-500/15";
+/** Satu baris info sekolah, tampil seperti input yang tidak bisa diubah. */
+function Field({ label, value }: { label: string; value?: string }) {
+  return (
+    <div>
+      <p className="text-xs font-medium text-slate-600">{label}</p>
+      <div className="mt-1.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-900">
+        {value?.trim() ? value : <span className="text-slate-400">-</span>}
+      </div>
+    </div>
+  );
+}
 
-export default function SchoolSettingsScreen({ school, onSave, onLogout }: Props) {
-  const [nama, setNama] = useState(school.nama);
-  const [npsn, setNpsn] = useState(school.npsn);
-  const [alamat, setAlamat] = useState(school.alamat);
-  const [saved, setSaved] = useState(false);
-
-  const dirty = nama.trim() !== school.nama || npsn !== school.npsn || alamat.trim() !== school.alamat;
-  const valid = nama.trim().length >= 3 && /^\d{8}$/.test(npsn);
-
-  function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!valid) return;
-    onSave({ ...school, nama: nama.trim(), npsn, alamat: alamat.trim() });
-    setSaved(true);
-  }
-
-  const edit = (set: (v: string) => void) => (e: React.ChangeEvent<HTMLInputElement>) => {
-    set(e.target.value);
-    setSaved(false);
-  };
-
+/**
+ * Pengaturan Sekolah: informasi sekolah (hanya baca; data dikelola Super Admin) dan akun yang sedang masuk.
+ */
+export default function SchoolSettingsScreen({ user, onLogout }: Props) {
   return (
     <>
       <PageHeader title="Pengaturan Sekolah" subtitle="Kelola informasi sekolah dan detail akun pengguna." />
 
-      <form onSubmit={submit} className="mt-10">
-        <Card className="space-y-6 p-6 sm:p-7">
-          <h2 className="text-xl font-bold text-slate-900">Informasi Sekolah</h2>
+      <Card className="mt-6 space-y-4 p-5">
+        <h2 className="text-sm font-bold text-slate-900">Informasi Sekolah</h2>
+        <Field label="Nama Sekolah" value={user.nama} />
+        <Field label="Email Sekolah" value={user.email} />
+        <Field label="NPSN" value={user.npsn} />
+        <Field label="Alamat Lengkap" value={user.alamat} />
+      </Card>
 
-          <div>
-            <label htmlFor="nama-sekolah" className="font-medium text-slate-600">
-              Nama Sekolah
-            </label>
-            <input id="nama-sekolah" value={nama} onChange={edit(setNama)} className={inputClass} />
-          </div>
-
-          <div>
-            <label htmlFor="npsn" className="font-medium text-slate-600">
-              NPSN
-            </label>
-            <input
-              id="npsn"
-              value={npsn}
-              inputMode="numeric"
-              maxLength={8}
-              onChange={edit((v) => setNpsn(v.replace(/\D/g, "")))}
-              className={inputClass}
-            />
-            {npsn.length > 0 && npsn.length !== 8 && <p className="mt-1.5 text-sm text-red-600">NPSN terdiri dari 8 digit angka.</p>}
-          </div>
-
-          <div>
-            <label htmlFor="alamat" className="font-medium text-slate-600">
-              Alamat / Informasi Sekolah
-            </label>
-            <input id="alamat" value={alamat} onChange={edit(setAlamat)} className={inputClass} />
-          </div>
-
-          {(dirty || saved) && (
-            <div className="flex items-center justify-end gap-3">
-              {saved && !dirty && <span className="text-sm text-emerald-600">Perubahan tersimpan.</span>}
-              {dirty && (
-                <button
-                  type="submit"
-                  disabled={!valid}
-                  className="rounded-lg bg-brand-500 px-6 py-2.5 font-semibold text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
-                >
-                  Simpan Perubahan
-                </button>
-              )}
-            </div>
-          )}
-        </Card>
-      </form>
-
-      <Card className="mt-8 p-6 sm:p-7">
-        <h2 className="text-xl font-bold text-slate-900">Akun</h2>
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex min-w-0 items-center gap-4">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-100 font-bold text-brand-600">
-              {schoolInitials(school.nama)}
+      <Card className="mt-4 p-5">
+        <h2 className="text-sm font-bold text-slate-900">Akun</h2>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-200 text-xs font-bold text-slate-600">
+              {schoolInitials(user.nama)}
             </span>
             <div className="min-w-0">
-              <p className="truncate text-lg font-semibold text-slate-900">{school.nama}</p>
-              <p className="truncate text-slate-500">{school.email}</p>
+              <p className="truncate text-sm font-semibold text-slate-900">{user.nama}</p>
+              <p className="truncate text-xs text-slate-500">{user.email}</p>
             </div>
           </div>
           <button
             onClick={onLogout}
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-5 py-2.5 font-semibold text-slate-700 transition hover:bg-slate-50"
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
           >
-            <LogoutIcon className="h-5 w-5" />
+            <LogoutIcon className="h-4 w-4" />
             Keluar
           </button>
         </div>

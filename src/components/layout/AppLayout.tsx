@@ -1,14 +1,15 @@
 import ChatbotPanel from "../chatbot/ChatbotPanel";
-import { ClockIcon, FolderIcon, HomeIcon, UsersIcon } from "../ui/Icons";
+import { ClockIcon, FolderIcon, GearIcon, HomeIcon, UsersIcon } from "../ui/Icons";
 import SidebarLayout, { type NavItem } from "./SidebarLayout";
 
-export type Page = "dashboard" | "sessions" | "students" | "results";
+export type Page = "dashboard" | "sessions" | "students" | "results" | "settings";
 
 const NAV: NavItem<Page>[] = [
   { id: "dashboard", label: "Dashboard", short: "Dashboard", icon: HomeIcon },
   { id: "sessions", label: "Sesi Skrining", short: "Sesi", icon: ClockIcon },
   { id: "students", label: "Kelola Siswa", short: "Siswa", icon: UsersIcon },
   { id: "results", label: "Hasil Skrining", short: "Hasil", icon: FolderIcon },
+  { id: "settings", label: "Pengaturan Sekolah", short: "Pengaturan", icon: GearIcon },
 ];
 
 interface Props {
