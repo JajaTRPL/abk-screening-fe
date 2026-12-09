@@ -9,7 +9,7 @@ export function FollowUpReadyScreen({ onOpen }: { onOpen: () => void }) {
       <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#EAF0FE] text-[#3159DB]">
         <ClipboardIcon className="h-8 w-8" />
       </span>
-      <h1 className="mt-5 text-xl font-bold text-slate-900">Tindak Lanjut Skrining Tersedia</h1>
+      <h1 className="mt-5 text-2xl font-bold leading-snug text-slate-900 sm:text-xl">Tindak Lanjut Skrining Tersedia</h1>
       <p className="mt-2 text-sm text-slate-500">Pihak sekolah telah menetapkan instrumen skrining lanjutan yang perlu Anda isi.</p>
 
       <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5 text-left">
@@ -62,7 +62,9 @@ export function FollowUpListScreen({ instruments, onStart, onFinish }: ListProps
           >
             <p className="text-sm font-semibold text-slate-900">{ins.label}</p>
             {ins.status === "selesai" ? (
-              <span className="w-fit rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-700">Selesai</span>
+              <span className="w-full rounded-lg bg-emerald-100 px-4 py-2.5 text-center text-xs font-semibold text-emerald-700 sm:w-fit sm:rounded-full sm:px-3 sm:py-1">
+                Selesai
+              </span>
             ) : (
               <button
                 type="button"
@@ -100,7 +102,7 @@ export function FollowUpSentScreen({ label, onBack }: { label: string; onBack: (
       <span className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
         <CheckCircleIcon className="h-8 w-8" />
       </span>
-      <h1 className="mt-5 text-xl font-bold text-slate-900">{label} Berhasil Dikirim</h1>
+      <h1 className="mt-5 text-2xl font-bold leading-snug text-slate-900 sm:text-xl">{label} Berhasil Dikirim</h1>
       <p className="mt-2 text-sm text-slate-500">Jawaban Anda telah berhasil tersimpan.</p>
 
       <div className="mt-6 flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5 text-left">
