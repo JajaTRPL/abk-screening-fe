@@ -24,7 +24,7 @@ export default function SubmitConfirmScreen({ answered, total, onReview, onSubmi
           : `Masih ada ${total - answered} soal yang belum dijawab. Lengkapi semua soal sebelum mengirim.`}
       </p>
 
-      <div className="mt-6 flex items-center justify-between gap-4 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-left">
+      <div className="mt-6 flex flex-col items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-left sm:flex-row sm:items-center sm:justify-between sm:gap-4">
         <span className="text-sm text-slate-600">Pertanyaan Terjawab</span>
         <span
           className={`rounded-full px-3 py-1 text-xs font-semibold ${
@@ -35,11 +35,11 @@ export default function SubmitConfirmScreen({ answered, total, onReview, onSubmi
         </span>
       </div>
 
-      <div className="mt-6 flex items-center justify-between gap-3">
-        <button type="button" onClick={onReview} className={secondaryButtonClass}>
+      <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <button type="button" onClick={onReview} className={`${secondaryButtonClass} w-full sm:w-auto`}>
           Periksa Kembali
         </button>
-        <button type="button" disabled={!complete} onClick={onSubmit} className={primaryButtonClass}>
+        <button type="button" disabled={!complete} onClick={onSubmit} className={`${primaryButtonClass} w-full sm:w-auto`}>
           Kirim Jawaban
         </button>
       </div>

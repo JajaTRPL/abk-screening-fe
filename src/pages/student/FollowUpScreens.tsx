@@ -20,8 +20,8 @@ export function FollowUpReadyScreen({ onOpen }: { onOpen: () => void }) {
       </div>
 
       <button type="button" onClick={onOpen} className={`${primaryButtonClass} mt-6 flex w-full items-center justify-center gap-2`}>
-        Lihat Tindak Lanjut Skrining
-        <ArrowRightIcon className="h-4 w-4" />
+        Lihat Daftar Tindak Lanjut Skrining
+        <ArrowRightIcon className="hidden h-4 w-4 sm:block" />
       </button>
     </SessionCard>
   );
@@ -40,7 +40,7 @@ export function FollowUpListScreen({ instruments, onStart, onFinish }: ListProps
 
   return (
     <SessionCard className="max-w-lg">
-      <h1 className="text-xl font-bold text-slate-900">Tindak Lanjut Skrining</h1>
+      <h1 className="text-2xl font-bold text-slate-900 sm:text-xl">Tindak Lanjut Skrining</h1>
       <p className="mt-1.5 text-sm text-slate-500">Instrumen lanjutan untuk mewakili anak Anda</p>
 
       <p className="mt-6 text-xs text-slate-400">Progress Pengisian</p>
@@ -58,18 +58,18 @@ export function FollowUpListScreen({ instruments, onStart, onFinish }: ListProps
         {instruments.map((ins) => (
           <li
             key={ins.tes_skrining_id}
-            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-4"
+            className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between"
           >
             <p className="text-sm font-semibold text-slate-900">{ins.label}</p>
             {ins.status === "selesai" ? (
-              <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-700">Selesai</span>
+              <span className="w-fit rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-700">Selesai</span>
             ) : (
               <button
                 type="button"
                 disabled={ins.status !== "aktif"}
                 title={ins.status === "terkunci" ? "Selesaikan instrumen sebelumnya terlebih dahulu" : undefined}
                 onClick={() => onStart(ins.tes_skrining_id)}
-                className={`${primaryButtonClass} px-4 py-2 text-xs`}
+                className={`${primaryButtonClass} w-full px-4 py-2.5 text-xs sm:w-auto sm:py-2`}
               >
                 Mulai Mengerjakan
               </button>
