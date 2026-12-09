@@ -50,7 +50,7 @@ export default function GuardianScreen({ initial, onBack, onSubmit }: Props) {
 
         <div className="mt-6 space-y-4">
           <SessionField label="Nama Lengkap" htmlFor="wali-nama">
-            <input id="wali-nama" value={nama} onChange={(e) => setNama(e.target.value)} placeholder="Masukkan nama Anda" className={sessionInputClass} />
+            <input id="wali-nama" value={nama} onChange={(e) => setNama(e.target.value)} placeholder="Masukkan nama Anda" className={`${sessionInputClass} bg-white`} />
           </SessionField>
           <SessionField label="Nomor HP/Whatsapp" htmlFor="wali-hp" error={hpTouched && hp ? errors.hp : null}>
             <input
@@ -61,10 +61,10 @@ export default function GuardianScreen({ initial, onBack, onSubmit }: Props) {
               onChange={(e) => setHp(e.target.value.replace(/\D/g, ""))}
               onBlur={() => setHpTouched(true)}
               placeholder="contoh: 081234567890"
-              className={sessionInputClass}
+              className={`${sessionInputClass} bg-white`}
             />
             {!(hpTouched && hp && errors.hp) && (
-              <p className="mt-1.5 text-xs text-slate-400">Gunakan nomor HP/WhatsApp aktif untuk keperluan komunikasi dengan pihak sekolah.</p>
+              <p className="mt-1.5 text-xs text-slate-400">Cantumkan nomor WhatsApp aktif untuk keperluan komunikasi dengan pihak sekolah.</p>
             )}
           </SessionField>
 

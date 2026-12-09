@@ -18,19 +18,24 @@ interface Props {
 
 const MIN_HURUF = 3;
 
+/** Teks kolom setelah anak dipilih, sesuai desain: "Nama, Kelas 5A". */
+const labelAnak = (a: AnakPublik) => `${a.nama}, Kelas ${a.kelas}`;
+
 /** Orang tua mengetik nama anak lalu memilihnya dari daftar siswa sekolah penyelenggara sesi. */
 export default function ChildSelectScreen({ kode, initial, onBack, onSelect }: Props) {
-  const [query, setQuery] = useState(initial?.nama ?? "");
+  const [query, setQuery] = useState(initial ? labelAnak(initial) : "");
   const [selected, setSelected] = useState<AnakPublik | null>(initial);
   const [matches, setMatches] = useState<AnakPublik[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const q = query.trim();
+  // Setelah anak dipilih, daftar ditutup dan pencarian berhenti sampai orang tua mengetik lagi.
+  const mencari = selected === null && q.length >= MIN_HURUF;
 
   // Pencarian ke server ditunda 300 ms setelah berhenti mengetik.
   useEffect(() => {
-    if (q.length < MIN_HURUF) {
+    if (!mencari) {
       setMatches([]);
       return;
     }
@@ -51,7 +56,7 @@ export default function ChildSelectScreen({ kode, initial, onBack, onSelect }: P
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [kode, q]);
+  }, [kode, q, mencari]);
 
   return (
     <SessionCard>
@@ -77,7 +82,7 @@ export default function ChildSelectScreen({ kode, initial, onBack, onSelect }: P
           <p className="mt-1.5 text-xs text-slate-400">Ketik minimal {MIN_HURUF} huruf nama anak.</p>
         )}
 
-        {q.length >= MIN_HURUF && (
+        {mencari && (
           <div className="mt-3 rounded-lg border border-slate-200 bg-white p-2">
             {error ? (
               <p className="px-3 py-2 text-xs text-red-700">{error}</p>
@@ -94,16 +99,14 @@ export default function ChildSelectScreen({ kode, initial, onBack, onSelect }: P
                     <button
                       type="button"
                       role="option"
-                      aria-selected={selected?.id === c.id}
+                      aria-selected={false}
                       onClick={() => {
                         setSelected(c);
-                        setQuery(c.nama);
+                        setQuery(labelAnak(c));
                       }}
-                      className={`flex w-full items-center justify-between gap-3 rounded-md px-3 py-2.5 text-left text-sm transition ${
-                        selected?.id === c.id ? "bg-[#EAF0FE] font-semibold text-slate-900" : "text-slate-700 hover:bg-slate-50"
-                      }`}
+                      className="flex w-full items-center justify-between gap-3 rounded-md px-3 py-2.5 text-left text-sm text-slate-700 transition hover:bg-[#EAF0FE] hover:font-semibold hover:text-slate-900 focus-visible:bg-[#EAF0FE] focus-visible:outline-none"
                     >
-                      {c.nama}, Kelas {c.kelas}
+                      {labelAnak(c)}
                     </button>
                   </li>
                 ))}
