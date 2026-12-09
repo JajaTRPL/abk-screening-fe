@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Card, Field, inputClass } from "../../../components/ui/Form";
+import { Card, Field } from "../../../components/ui/Form";
 import { ArrowLeftIcon, ChevronDownIcon } from "../../../components/ui/Icons";
 import PageHeader from "../../../components/ui/PageHeader";
 import { useApi } from "../../../lib/useApi";
@@ -18,25 +18,17 @@ import {
   type KelasDto,
   type SiswaDto,
 } from "../../../lib/schoolApi";
+import { normalisasiKelas, tingkatDari } from "../../../lib/importSiswa";
 
-function FormButtons({ onClose, saving }: { onClose: () => void; saving: boolean }) {
-  return (
-    <div className="flex justify-end gap-2 pt-2">
-      <button type="button" onClick={onClose} className="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50">
-        Batal
-      </button>
-      <button
-        type="submit"
-        disabled={saving}
-        className="rounded-lg bg-brand-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-600 disabled:opacity-60"
-      >
-        {saving ? "Menyimpan..." : "Simpan"}
-      </button>
-    </div>
-  );
+/** Pilihan tahun ajaran: tahun lalu, berjalan, dan berikutnya (+ nilai lama bila mengubah). */
+function opsiTahunAjaran(lama?: string) {
+  const y = Number(tahunAjaranSekarang().slice(0, 4));
+  const opsi = [y - 1, y, y + 1].map((t) => `${t}/${t + 1}`);
+  if (lama && !opsi.includes(lama)) opsi.unshift(lama);
+  return opsi;
 }
 
-/** Tambah (kelas = null) atau ubah kelas. Tingkat 1–6 (SD). */
+/** Tambah (kelas = null) atau ubah kelas. Tingkat (1–6) diambil dari angka di awal nama, mis. "5A" → 5. */
 export function KelasFormModal({
   token,
   kelas,
@@ -49,34 +41,30 @@ export function KelasFormModal({
   onSaved: (k: KelasDto, message: string) => void;
 }) {
   const [nama, setNama] = useState(kelas?.nama ?? "");
-  const [tingkat, setTingkat] = useState(kelas?.tingkat ?? 1);
-  const [tahunAjaran, setTahunAjaran] = useState(kelas?.tahun_ajaran ?? tahunAjaranSekarang());
-  const [touched, setTouched] = useState(false);
+  const [tahunAjaran, setTahunAjaran] = useState(kelas?.tahun_ajaran ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const ta = /^(\d{4})\/(\d{4})$/.exec(tahunAjaran);
-  const errors = {
-    nama:
-      nama.trim().length === 0
-        ? "Nama kelas wajib diisi."
-        : nama.trim().length > 20
-          ? "Nama kelas maksimal 20 karakter."
-          : null,
-    tahunAjaran:
-      !ta || Number(ta[2]) !== Number(ta[1]) + 1
-        ? "Tahun ajaran harus berformat YYYY/YYYY dengan tahun berurutan, contoh 2026/2027."
-        : null,
-  };
+  const namaBersih = normalisasiKelas(nama);
+  // Kelas lama dengan nama tanpa angka tetap memakai tingkat yang tersimpan.
+  const tingkat = tingkatDari(namaBersih) ?? kelas?.tingkat ?? null;
+  const errNama =
+    nama.trim() === ""
+      ? null
+      : namaBersih.length > 20
+        ? "Nama kelas maksimal 20 karakter."
+        : tingkat === null
+          ? "Awali dengan tingkat kelas 1–6, contoh: 5A."
+          : null;
+  const valid = namaBersih !== "" && !errNama && tingkat !== null && tahunAjaran !== "";
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    setTouched(true);
-    if (errors.nama || errors.tahunAjaran) return;
+    if (!valid || tingkat === null) return;
     setSaving(true);
     setError(null);
     try {
-      const input = { nama: nama.trim(), tingkat, tahun_ajaran: tahunAjaran };
+      const input = { nama: namaBersih, tingkat, tahun_ajaran: tahunAjaran };
       const res = kelas ? await updateKelas(token, kelas.id, input) : await createKelas(token, input);
       onSaved(res.data, res.message);
     } catch (err) {
@@ -86,25 +74,38 @@ export function KelasFormModal({
   }
 
   return (
-    <Modal title={kelas ? "Ubah Kelas" : "Tambah Kelas"} description="Kelas dipakai untuk mengelompokkan siswa." onClose={onClose}>
+    <Modal title={kelas ? "Ubah Kelas" : "Tambah Kelas"} onClose={onClose}>
       <form onSubmit={submit} noValidate className="space-y-4">
-        <Field label="Nama Kelas" htmlFor="kls-nama" required error={touched ? errors.nama : null} hint="Contoh: 5A">
-          <input id="kls-nama" value={nama} maxLength={20} onChange={(e) => setNama(e.target.value)} className={inputClass} />
+        <Field label="Nama/Tingkatan Kelas" htmlFor="kls-nama" required error={errNama}>
+          <input id="kls-nama" value={nama} maxLength={26} placeholder="contoh: 5A" onChange={(e) => setNama(e.target.value)} className={pageInput} />
         </Field>
-        <Field label="Tingkat" htmlFor="kls-tingkat" required>
-          <select id="kls-tingkat" value={tingkat} onChange={(e) => setTingkat(Number(e.target.value))} className={inputClass}>
-            {[1, 2, 3, 4, 5, 6].map((t) => (
-              <option key={t} value={t}>
-                Kelas {t}
+        <Field label="Tahun Ajaran" htmlFor="kls-ta" required>
+          <SelectWrap>
+            <select id="kls-ta" value={tahunAjaran} onChange={(e) => setTahunAjaran(e.target.value)} className={selectClass(tahunAjaran)}>
+              <option value="" disabled>
+                Pilih tahun ajaran
               </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Tahun Ajaran" htmlFor="kls-ta" required error={touched ? errors.tahunAjaran : null}>
-          <input id="kls-ta" value={tahunAjaran} maxLength={9} onChange={(e) => setTahunAjaran(e.target.value.trim())} className={inputClass} />
+              {opsiTahunAjaran(kelas?.tahun_ajaran).map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </SelectWrap>
         </Field>
         {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-        <FormButtons onClose={onClose} saving={saving} />
+        <div className="grid grid-cols-2 gap-3 pt-2">
+          <button type="button" onClick={onClose} className="rounded-lg border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
+            Batal
+          </button>
+          <button
+            type="submit"
+            disabled={!valid || saving}
+            className="rounded-lg bg-[#3159DB] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#2849b8] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
+          >
+            {saving ? "Menyimpan..." : "Simpan Kelas"}
+          </button>
+        </div>
       </form>
     </Modal>
   );
