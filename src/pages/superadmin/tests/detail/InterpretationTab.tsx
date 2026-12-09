@@ -21,6 +21,17 @@ export default function InterpretationTab({ token, test }: TabProps) {
     }
   }
 
+  async function kosongkanSemua(ids: string[]) {
+    try {
+      await Promise.all(ids.map((id) => resetInterpretation(token, test.id, id)));
+      toast.success("Narasi interpretasi berhasil dikosongkan");
+    } catch (err) {
+      toast.error("Narasi interpretasi gagal dikosongkan", errorMessage(err));
+    } finally {
+      reload();
+    }
+  }
+
   return (
     <>
       {error && <ErrorBanner className="mb-4" message={error} onRetry={reload} />}
@@ -28,11 +39,15 @@ export default function InterpretationTab({ token, test }: TabProps) {
         <DomainInterpretation
           items={data?.level === 1 ? data.items : []}
           loading={loading}
-          onSave={async (id, d, r) => {
-            await saveInterpretation(token, test.id, id, { deskripsi: d, rekomendasi: r });
-            reload();
+          onSave={async (ids, d, r) => {
+            // Narasi umum: simpan ke tiap domain. reload() tetap jalan walau sebagian gagal, agar tabel jujur.
+            try {
+              await Promise.all(ids.map((id) => saveInterpretation(token, test.id, id, { deskripsi: d, rekomendasi: r })));
+            } finally {
+              reload();
+            }
           }}
-          onReset={kosongkan}
+          onReset={kosongkanSemua}
         />
       )}
 
