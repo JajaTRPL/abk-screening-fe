@@ -1,5 +1,5 @@
 /** Ekspor hasil skrining ke CSV di sisi browser (backend belum punya endpoint ekspor). */
-import { TAHAP_LABEL, TINJAUAN_LABEL, fetchHasilSesi, type HasilRow, type SchoolAuth } from "./schoolApi";
+import { TAHAP_LABEL, fetchHasilSesi, type HasilRow, type SchoolAuth } from "./schoolApi";
 
 export function downloadRows(filename: string, rows: (string | number)[][]) {
   const csv = rows.map((line) => line.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\r\n");
@@ -23,7 +23,7 @@ export async function fetchAllHasil(token: SchoolAuth, sesiId: number) {
   return all;
 }
 
-export const HASIL_HEADER = ["Nama Siswa", "NISN", "Kelas", "Status", "Tahap Skrining", "Domain Terindikasi", "Tinjauan"];
+export const HASIL_HEADER = ["Nama Siswa", "NISN", "Kelas", "Status", "Tahap Skrining", "Domain Terindikasi"];
 
 export function hasilLine(r: HasilRow): string[] {
   return [
@@ -33,7 +33,6 @@ export function hasilLine(r: HasilRow): string[] {
     r.selesai ? "Selesai" : "Belum Selesai",
     r.level1_selesai ? TAHAP_LABEL[r.tahap] : "",
     r.domain_terindikasi.join("; "),
-    TINJAUAN_LABEL[r.tinjauan],
   ];
 }
 

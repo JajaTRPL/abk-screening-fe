@@ -1,22 +1,16 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import ExportButton from "../../../components/school/ExportButton";
 import ErrorBanner from "../../../components/ui/ErrorBanner";
 import { Card } from "../../../components/ui/Form";
 import { CheckCircleIcon, ChevronRightIcon, CopyIcon, InfoIcon, WarningIcon } from "../../../components/ui/Icons";
-import { errorMessage } from "../../../lib/api";
 import { notifyCorner as toast } from "../../../lib/notify";
 import { downloadRows } from "../../../lib/exportCsv";
-import { formatTanggalPanjang, formatWaktu, tanggalSesi } from "../../../lib/school";
+import { formatTanggalPanjang, tanggalSesi } from "../../../lib/school";
 import {
   HUBUNGAN_LABEL,
-  TINJAUAN_LABEL,
   fetchHasil,
-  isReadOnly,
-  saveTinjauan,
   type HasilDetail,
   type SchoolAuth,
-  type Tinjauan,
-  type TinjauanStatus,
 } from "../../../lib/schoolApi";
 import { useApi } from "../../../lib/useApi";
 
@@ -158,8 +152,6 @@ export default function StudentResultScreen({ token, hasilId, onBackToList, onBa
           ...(t.jawaban ?? []).map((j) => [j.nomor_urut, j.pertanyaan, j.jawaban, j.skor ?? ""]),
           ...ringkasanSkor(t).map(([label, nilai]) => ["", label, "", nilai]),
         ]),
-      [],
-      ["Tinjauan", TINJAUAN_LABEL[d.tinjauan.status], d.tinjauan.catatan ?? ""],
     ]);
   }
 
@@ -304,13 +296,6 @@ export default function StudentResultScreen({ token, hasilId, onBackToList, onBa
       <ResponderCard hasil={h} />
 
       {h.selesai && rekomendasiCard}
-
-      {h.selesai &&
-        (typeof token === "string" && !isReadOnly(token) ? (
-          <TinjauanCard token={token} hasil={h} />
-        ) : (
-          <TinjauanSummary tinjauan={h.tinjauan} />
-        ))}
     </>
   );
 }
@@ -423,100 +408,6 @@ function ResponderCard({ hasil }: { hasil: HasilDetail }) {
           </dd>
         </div>
       </dl>
-    </Card>
-  );
-}
-
-function TinjauanCard({ token, hasil }: { token: string; hasil: HasilDetail }) {
-  const [saved, setSaved] = useState<Tinjauan>(hasil.tinjauan);
-  const [status, setStatus] = useState<TinjauanStatus>(hasil.tinjauan.status);
-  const [catatan, setCatatan] = useState(hasil.tinjauan.catatan ?? "");
-  const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
-
-  useEffect(() => {
-    setSaved(hasil.tinjauan);
-    setStatus(hasil.tinjauan.status);
-    setCatatan(hasil.tinjauan.catatan ?? "");
-  }, [hasil]);
-
-  const dirty = status !== saved.status || catatan.trim() !== (saved.catatan ?? "");
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setSaving(true);
-    setMessage(null);
-    try {
-      const res = await saveTinjauan(token, hasil.id, { status, catatan: catatan.trim() });
-      setSaved(res.data);
-      setMessage({ ok: true, text: res.message });
-      toast.success(res.message);
-    } catch (err) {
-      setMessage({ ok: false, text: errorMessage(err) });
-      toast.error("Tinjauan gagal disimpan", errorMessage(err));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  return (
-    <Card className="mt-4 p-4 sm:p-5">
-      <h2 className="text-sm font-bold text-slate-900">Tinjauan Sekolah</h2>
-      <p className="mt-0.5 text-xs text-slate-400">Catat tindak lanjut sekolah atas hasil skrining ini. Hanya terlihat oleh pihak sekolah.</p>
-
-      {!hasil.selesai ? (
-        <p className="mt-5 text-sm text-slate-500">Tinjauan dapat diisi setelah orang tua/wali menyelesaikan seluruh skrining.</p>
-      ) : (
-        <form onSubmit={submit} className="mt-5 space-y-4">
-          <fieldset className="flex flex-wrap gap-3">
-            <legend className="sr-only">Status tinjauan</legend>
-            {(Object.keys(TINJAUAN_LABEL) as TinjauanStatus[]).map((s) => (
-              <label
-                key={s}
-                className={`cursor-pointer rounded-lg border px-4 py-2 text-sm font-medium transition ${
-                  status === s ? "border-[#3159DB] bg-[#EAF0FE] text-[#3159DB]" : "border-slate-200 text-slate-600 hover:bg-slate-50"
-                }`}
-              >
-                <input type="radio" name="tinjauan" value={s} checked={status === s} onChange={() => setStatus(s)} className="sr-only" />
-                {TINJAUAN_LABEL[s]}
-              </label>
-            ))}
-          </fieldset>
-          <textarea
-            value={catatan}
-            onChange={(e) => setCatatan(e.target.value)}
-            maxLength={2000}
-            rows={4}
-            placeholder="Catatan tindak lanjut (opsional), mis. sudah dikomunikasikan dengan orang tua, dirujuk ke psikolog."
-            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-brand-500 focus:ring-4 focus:ring-brand-500/15"
-          />
-          <div className="flex flex-wrap items-center justify-end gap-3">
-            {saved.updated_at && <span className="mr-auto text-xs text-slate-400">Terakhir diperbarui {formatWaktu(saved.updated_at)}</span>}
-            {message && <span className={`text-sm ${message.ok ? "text-emerald-600" : "text-red-600"}`}>{message.text}</span>}
-            <button
-              type="submit"
-              disabled={!dirty || saving}
-              className="rounded-lg bg-[#3159DB] px-5 py-2 text-sm font-semibold text-white transition hover:bg-[#2849b8] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
-            >
-              {saving ? "Menyimpan..." : "Simpan Tinjauan"}
-            </button>
-          </div>
-        </form>
-      )}
-    </Card>
-  );
-}
-
-/** Tinjauan sekolah dalam mode baca-saja (super admin). */
-function TinjauanSummary({ tinjauan }: { tinjauan: Tinjauan }) {
-  return (
-    <Card className="mt-4 p-4 sm:p-5">
-      <h2 className="text-sm font-bold text-slate-900">Tinjauan Sekolah</h2>
-      <p className="mt-2 text-sm text-slate-700">
-        Status: <span className="font-semibold">{TINJAUAN_LABEL[tinjauan.status]}</span>
-        {tinjauan.updated_at && <span className="text-xs text-slate-400"> · diperbarui {formatWaktu(tinjauan.updated_at)}</span>}
-      </p>
-      {tinjauan.catatan && <p className="mt-1 whitespace-pre-line text-xs text-slate-500">{tinjauan.catatan}</p>}
     </Card>
   );
 }

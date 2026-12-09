@@ -32,7 +32,6 @@ export function isReadOnly(auth: SchoolAuth) {
 /** Sesi langsung aktif saat dibuat; menjadi selesai saat diakhiri sekolah atau Super Admin. */
 export type SessionStatus = "aktif" | "selesai";
 export type JenisKelamin = "L" | "P";
-export type TinjauanStatus = "belum_ditinjau" | "sudah_ditinjau" | "dirujuk";
 export type Tahap = "level1" | "level2";
 
 /** Hasil aksi ubah data: data dari backend beserta pesan suksesnya untuk ditampilkan apa adanya. */
@@ -120,13 +119,6 @@ export interface HasilRow {
   waktu_selesai: string | null;
   jumlah_domain_terindikasi: number;
   domain_terindikasi: string[];
-  tinjauan: TinjauanStatus;
-}
-
-export interface Tinjauan {
-  status: TinjauanStatus;
-  catatan: string | null;
-  updated_at: string | null;
 }
 
 export interface JawabanButir {
@@ -180,7 +172,6 @@ export interface HasilDetail {
     /** Jawaban per butir, urut nomor butir. Kosong bila backend versi lama. */
     jawaban?: JawabanButir[];
   }[];
-  tinjauan: Tinjauan;
 }
 
 // ---------------------------------------------------------------- Dashboard
@@ -311,7 +302,7 @@ export async function deleteSesi(token: string, id: number): Promise<Mutasi> {
   return { data: undefined, message };
 }
 
-// ---------------------------------------------------------------- Hasil & tinjauan
+// ---------------------------------------------------------------- Hasil
 
 // Respons hasil mengikuti rancangan Fagan (capstone-backend origin/dev). Data yang belum ada di rancangan
 // itu dikirim backend di kunci `tambahan`. Fungsi di bawah menyusunnya kembali ke bentuk HasilRow/HasilDetail
@@ -336,7 +327,6 @@ interface FaganHasilTambahan {
   waktu_selesai?: string | null;
   jumlah_domain_terindikasi?: number;
   domain_terindikasi?: string[];
-  tinjauan?: TinjauanStatus;
 }
 
 interface FaganDaftarHasil {
@@ -360,14 +350,13 @@ function dariFaganRow(it: FaganHasilItem, x: FaganHasilTambahan = {}): HasilRow 
     waktu_selesai: x.waktu_selesai ?? null,
     jumlah_domain_terindikasi: x.jumlah_domain_terindikasi ?? 0,
     domain_terindikasi: x.domain_terindikasi ?? [],
-    tinjauan: x.tinjauan ?? "belum_ditinjau",
   };
 }
 
 export async function fetchHasilSesi(
   auth: SchoolAuth,
   sesiId: number,
-  q: { page?: number; limit?: number; search?: string; kelas_id?: number | ""; tahap?: Tahap | ""; status?: string; tinjauan?: TinjauanStatus | "" },
+  q: { page?: number; limit?: number; search?: string; kelas_id?: number | ""; tahap?: Tahap | ""; status?: string },
   signal?: AbortSignal,
 ): Promise<Paged<HasilRow>> {
   const { token, base } = scope(auth);
@@ -416,7 +405,6 @@ interface FaganHasilDetail {
     sesi_status?: SessionStatus;
     selesai?: boolean;
     tahap?: Tahap;
-    tinjauan?: Tinjauan;
     skor_maksimal?: Record<string, number>;
   };
 }
@@ -514,21 +502,12 @@ function dariFaganDetail(d: FaganHasilDetail): HasilDetail {
         jawaban: jawabanTes(t.tes.id),
       })),
     ],
-    tinjauan: x.tinjauan ?? { status: "belum_ditinjau", catatan: null, updated_at: null },
   };
 }
 
 export async function fetchHasil(auth: SchoolAuth, id: number, signal?: AbortSignal) {
   const { token, base } = scope(auth);
   return dariFaganDetail((await api<FaganHasilDetail>(token, `${base}/hasil/${id}`, { signal })).data);
-}
-
-export async function saveTinjauan(
-  token: string,
-  id: number,
-  input: { status: TinjauanStatus; catatan: string },
-): Promise<Mutasi<Tinjauan>> {
-  return api<Tinjauan>(token, `/sekolah/hasil/${id}/tinjauan`, { method: "PUT", body: input });
 }
 
 // ---------------------------------------------------------------- Label tampilan
@@ -539,12 +518,6 @@ export const SESSION_STATUS: Record<SessionStatus, { label: string; tone: "blue"
 };
 
 export const JENIS_KELAMIN: Record<JenisKelamin, string> = { L: "Laki-laki", P: "Perempuan" };
-
-export const TINJAUAN_LABEL: Record<TinjauanStatus, string> = {
-  belum_ditinjau: "Belum Ditinjau",
-  sudah_ditinjau: "Sudah Ditinjau",
-  dirujuk: "Dirujuk",
-};
 
 export const TAHAP_LABEL: Record<Tahap, string> = {
   level1: "Level 1",
