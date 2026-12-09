@@ -1,8 +1,8 @@
-import { notify } from "../../lib/notify";
+import { notifyCorner } from "../../lib/notify";
 
 /**
- * Toast aplikasi. Semua toast memakai Toastify JS lewat `notify`
- * (tengah atas, 3 detik), sama dengan toast login/logout.
+ * Toast aplikasi lewat Toastify JS: pojok kanan atas, 3 detik.
+ * Toast login/logout memakai `notify` (tengah atas) langsung dari lib/notify.
  */
 interface ToastApi {
   success: (title: string, detail?: string) => void;
@@ -17,5 +17,5 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 
 /** Akses toast dari komponen mana pun. */
 export function useToast(): ToastApi {
-  return notify;
+  return notifyCorner;
 }

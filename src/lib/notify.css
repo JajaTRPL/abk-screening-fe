@@ -136,7 +136,7 @@
   }
 }
 
-/* ---- Varian ringkas (kanan bawah), dipakai di Kelola Sekolah ---- */
+/* ---- Varian ringkas (kanan atas), dipakai semua pesan selain login/logout ---- */
 .toastify.sipena-toast--compact {
   align-items: center;
   width: auto;

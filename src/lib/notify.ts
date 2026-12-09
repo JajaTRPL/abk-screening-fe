@@ -91,7 +91,7 @@ function showCorner(tone: Tone, title: string, detail?: string) {
   Toastify({
     node: buildCompactNode(tone, title, detail),
     duration: DURATION,
-    gravity: "bottom",
+    gravity: "top",
     position: "right",
     close: true,
     stopOnFocus: true,
@@ -100,14 +100,14 @@ function showCorner(tone: Tone, title: string, detail?: string) {
   }).showToast();
 }
 
-/** Notifikasi toast di tengah atas layar (Toastify JS), tampil 3 detik. */
+/** Notifikasi toast di tengah atas layar (Toastify JS), tampil 3 detik. Khusus login/logout. */
 export const notify = {
   success: (title: string, detail?: string) => show("success", title, detail),
   error: (title: string, detail?: string) => show("error", title, detail),
   info: (title: string, detail?: string) => show("info", title, detail),
 };
 
-/** Toast ringkas satu baris di kanan bawah (bergaris tepi hijau/merah), tampil 3 detik. */
+/** Toast ringkas di pojok kanan atas (bergaris tepi hijau/merah), tampil 3 detik. Untuk semua pesan selain login/logout. */
 export const notifyCorner = {
   success: (title: string, detail?: string) => showCorner("success", title, detail),
   error: (title: string, detail?: string) => showCorner("error", title, detail),
