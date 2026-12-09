@@ -30,6 +30,13 @@ type HasilTes = HasilDetail["hasil_tes"][number];
 const ROMAWI = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV"];
 const romawi = (n: number) => ROMAWI[n - 1] ?? String(n);
 
+/** Teks cadangan bila kategori hasil belum diisi super admin (sesuai desain). */
+const ARTI_DEFAULT =
+  "Hasil skrining menunjukkan adanya indikator pada aspek yang telah mencapai ambang batas untuk memerlukan skrining lanjutan. Hasil ini mengindikasikan perlunya perhatian lebih lanjut terhadap kondisi anak, tetapi belum dapat digunakan untuk memastikan adanya gangguan atau kondisi tertentu.";
+const REKOMENDASI_DEFAULT =
+  "Orang tua/wali dan pihak sekolah disarankan untuk melakukan pengamatan lebih lanjut terhadap kondisi dan perilaku anak serta memberikan dukungan sesuai kebutuhannya. Pertimbangkan untuk berkonsultasi dengan psikolog atau tenaga profesional yang sesuai agar anak dapat memperoleh pemeriksaan dan pendampingan lebih lanjut.";
+const SUB_LEVEL = "Ringkasan hasil setiap tahap skrining dan area yang memerlukan perhatian lebih lanjut, sesuai dengan aturan instrumen.";
+
 const th = "px-4 py-2.5 text-xs font-semibold text-slate-600";
 const td = "px-4 py-3 text-[13px]";
 
@@ -53,7 +60,7 @@ function ringkasanSkor(tes: HasilTes): [string, string | number][] {
     case "rata_rata":
       return [["Total Skor Mentah", angka(tes.total_skor)], ["Rata-Rata", angka(tes.rata_rata, 2)], kategori];
     case "prorata":
-      return [["Total Skor Mentah", angka(tes.total_skor)], ["Skor Prorata", angka(tes.skor_prorata)], kategori];
+      return [["Total Skor Mentah", angka(tes.total_skor)], ["Total Skor Mentah yang Diperkirakan (Prorata)", angka(tes.skor_prorata)], kategori];
     case "t_score":
       return [["Raw Score", angka(tes.total_skor)], ["T-Score", angka(tes.t_score, 1)], kategori];
     case "per_item":
@@ -179,7 +186,7 @@ export default function StudentResultScreen({ token, hasilId, onBackToList, onBa
 
         <Accordion
           title="Level 1: Skrining Awal"
-          subtitle="Ringkasan hasil setiap tahap skrining dan area yang memerlukan perhatian lebih lanjut, sesuai dengan aturan instrumen."
+          subtitle={SUB_LEVEL}
           defaultOpen
         >
           {!level1Done ? (
@@ -220,7 +227,7 @@ export default function StudentResultScreen({ token, hasilId, onBackToList, onBa
                 ) : (
                   <p>
                     {perluTindakLanjut
-                      ? "Hasil skrining menunjukkan adanya indikator pada aspek yang telah mencapai ambang batas untuk memerlukan skrining lanjutan. Hasil ini mengindikasikan perlunya perhatian lebih lanjut terhadap kondisi anak, tetapi belum dapat digunakan untuk memastikan adanya gangguan atau kondisi tertentu."
+                      ? ARTI_DEFAULT
                       : "Hasil skrining tidak menunjukkan indikator yang mencapai ambang batas untuk memerlukan skrining lanjutan. Tetap lakukan pemantauan rutin terhadap perkembangan anak."}
                   </p>
                 )}
@@ -231,7 +238,7 @@ export default function StudentResultScreen({ token, hasilId, onBackToList, onBa
                 ) : (
                   <p>
                     {perluTindakLanjut
-                      ? "Orang tua/wali dan pihak sekolah disarankan untuk melakukan pengamatan lebih lanjut terhadap kondisi dan perilaku anak serta memberikan dukungan sesuai kebutuhannya. Pertimbangkan untuk berkonsultasi dengan psikolog atau tenaga profesional yang sesuai agar anak dapat memperoleh pemeriksaan dan pendampingan lebih lanjut."
+                      ? REKOMENDASI_DEFAULT
                       : "Lanjutkan pemantauan rutin perkembangan anak di sekolah maupun di rumah."}
                   </p>
                 )}
@@ -333,7 +340,7 @@ function Level2Section({ tes }: { tes: HasilTes }) {
   const jawaban = tes.jawaban ?? [];
   const ringkasan = ringkasanSkor(tes);
   return (
-    <Accordion title={`Level 2: ${tes.nama}`} subtitle="Instrumen lanjutan yang diisi orang tua/wali untuk domain yang memenuhi ambang.">
+    <Accordion title={`Level 2: ${tes.nama}`} subtitle={SUB_LEVEL}>
       {!tes.selesai && jawaban.length === 0 ? (
         <p className="text-sm text-slate-400">Belum diisi.</p>
       ) : (
@@ -357,28 +364,32 @@ function Level2Section({ tes }: { tes: HasilTes }) {
                 </tr>
               ))}
             </tbody>
-            <tfoot className="bg-slate-200/50">
-              {ringkasan.map(([label, value]) => (
+            <tfoot className="bg-slate-200/60">
+              {ringkasan.map(([label, value], i) => {
+                const pad = `${i === 0 ? "pt-4" : "pt-2.5"} ${i === ringkasan.length - 1 ? "pb-4" : "pb-2.5"}`;
+                return (
                 <tr key={label}>
-                  <td colSpan={3} className="px-4 py-2 text-right text-xs font-semibold text-slate-700">
-                    {label}
+                  <td colSpan={3} className={`px-4 text-right text-xs font-semibold text-slate-700 ${pad}`}>
+                    {label}:
                   </td>
-                  <td className="px-4 py-2 text-xs font-bold text-slate-900">{value}</td>
+                  <td className={`px-4 text-xs font-bold text-slate-900 ${pad}`}>{value}</td>
                 </tr>
-              ))}
+                );
+              })}
             </tfoot>
           </table>
         </div>
       )}
-      {tes.selesai && tes.deskripsi_hasil && (
-        <InfoBlock title="Apa arti dari hasil ini?">
-          <p>{tes.deskripsi_hasil}</p>
-        </InfoBlock>
-      )}
-      {tes.selesai && tes.rekomendasi_hasil && (
-        <InfoBlock title="Rekomendasi Langkah Selanjutnya">
-          <p>{tes.rekomendasi_hasil}</p>
-        </InfoBlock>
+      {tes.selesai && (
+        <>
+          <InfoBlock title="Apa arti dari hasil ini?">
+            <p>{tes.deskripsi_hasil?.trim() || ARTI_DEFAULT}</p>
+          </InfoBlock>
+          <InfoBlock title="Rekomendasi Langkah Selanjutnya">
+            <p>{tes.rekomendasi_hasil?.trim() || REKOMENDASI_DEFAULT}</p>
+            <PentingNote />
+          </InfoBlock>
+        </>
       )}
     </Accordion>
   );
