@@ -77,30 +77,27 @@ export default function SessionResultScreen({ token, sessionId, onBack, onViewSt
     return () => clearTimeout(t);
   }, [query]);
 
-  // Detail sesi tidak memuat jumlah per tahap; jumlah yang lanjut ke Level 2 diambil dari total
-  // daftar hasil dengan filter tahap (cukup 1 baris).
+  // Jumlah per tahap dari ringkasan daftar hasil backend (tidak terpengaruh filter).
   const sesiReq = useApi(async (signal) => {
-    const [detail, level2, semua] = await Promise.all([
+    const [detail, hasil] = await Promise.all([
       fetchSesi(token, sessionId, signal),
-      fetchHasilSesi(token, sessionId, { page: 1, limit: 1, tahap: "level2" }, signal),
-      // Jumlah yang menyelesaikan Level 1 dihitung dari daftar peserta (maks. 100).
-      fetchHasilSesi(token, sessionId, { page: 1, limit: 100 }, signal),
+      fetchHasilSesi(token, sessionId, { page: 1, limit: 1 }, signal),
     ]);
     return {
       ...detail,
-      jumlah_lanjut_level2: level2.pagination.total,
-      jumlah_level1_selesai: semua.items.filter((r) => r.level1_selesai).length,
+      jumlah_lanjut_level2: hasil.ringkasan.level_2,
+      jumlah_level1_selesai: hasil.ringkasan.level_1,
     };
   }, [token, sessionId]);
   const kelasReq = useApi((signal) => fetchKelas(token, signal), [token]);
   const hasilReq = useApi(
-    (signal) => fetchHasilSesi(token, sessionId, { page, limit: PER_PAGE, search, tahap, kelas_id: kelasId }, signal),
-    [token, sessionId, page, search, tahap, kelasId],
+    (signal) => fetchHasilSesi(token, sessionId, { page, limit: PER_PAGE, search, tahap, kelas_id: kelasId, sort: desc ? "desc" : "asc" }, signal),
+    [token, sessionId, page, search, tahap, kelasId, desc],
   );
 
   const sesi = sesiReq.data;
-  // Urutan nama berlaku untuk halaman yang sedang tampil.
-  const rows = [...(hasilReq.data?.items ?? [])].sort((a, b) => (desc ? -1 : 1) * a.siswa.nama.localeCompare(b.siswa.nama, "id"));
+  // Urutan nama dari backend, berlaku untuk seluruh halaman.
+  const rows = hasilReq.data?.items ?? [];
 
   if (!sesi) {
     return sesiReq.error ? (
@@ -169,7 +166,7 @@ export default function SessionResultScreen({ token, sessionId, onBack, onViewSt
       className: "w-10",
       cell: (r) => <RowCheckbox label={`Pilih ${r.siswa.nama}`} checked={selected.has(r.id)} onChange={(on) => toggle([r], on)} />,
     },
-    { key: "nama", header: <SortHeader label="Nama Siswa" active onClick={() => setDesc((v) => !v)} />, card: "title", cell: (r) => <span className="font-semibold text-slate-900">{r.siswa.nama}</span> },
+    { key: "nama", header: <SortHeader label="Nama Siswa" active onClick={() => { setDesc((v) => !v); setPage(1); }} />, card: "title", cell: (r) => <span className="font-semibold text-slate-900">{r.siswa.nama}</span> },
     { key: "kelas", header: "Kelas", cell: (r) => <span className="text-slate-600">{r.siswa.kelas.nama}</span> },
     {
       key: "tahap",
@@ -183,15 +180,6 @@ export default function SessionResultScreen({ token, sessionId, onBack, onViewSt
         ) : (
           <span className="text-xs text-slate-400">-</span>
         ),
-    },
-    {
-      key: "status",
-      header: "Status",
-      cell: (r) => (
-        <span className={r.selesai ? "font-semibold text-emerald-600" : "text-slate-500"}>
-          {r.selesai ? "Selesai" : "Belum Selesai"}
-        </span>
-      ),
     },
     {
       key: "aksi",

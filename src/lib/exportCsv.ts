@@ -23,17 +23,11 @@ export async function fetchAllHasil(token: SchoolAuth, sesiId: number) {
   return all;
 }
 
-export const HASIL_HEADER = ["Nama Siswa", "NISN", "Kelas", "Status", "Tahap Skrining", "Domain Terindikasi"];
+// Daftar hasil backend hanya berisi hasil selesai dan tidak memuat NISN/domain terindikasi.
+export const HASIL_HEADER = ["Nama Siswa", "Kelas", "Tahap Skrining"];
 
 export function hasilLine(r: HasilRow): string[] {
-  return [
-    r.siswa.nama,
-    r.siswa.nisn,
-    r.siswa.kelas.nama,
-    r.selesai ? "Selesai" : "Belum Selesai",
-    r.level1_selesai ? TAHAP_LABEL[r.tahap] : "",
-    r.domain_terindikasi.join("; "),
-  ];
+  return [r.siswa.nama, r.siswa.kelas.nama, TAHAP_LABEL[r.tahap]];
 }
 
 /** Rekap peserta dari beberapa sesi sekaligus dalam satu file. */

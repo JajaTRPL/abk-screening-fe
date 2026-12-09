@@ -109,7 +109,6 @@ export default function StudentDetailScreen({ token, siswaId, notice, backLabel,
             { label: "NISN", value: s.nisn },
             { label: "Kelas", value: s.kelas.nama },
             { label: "Jenis Kelamin", value: JENIS_KELAMIN[s.jenis_kelamin] },
-            { label: "Tanggal Lahir", value: formatTanggalPanjang(s.tanggal_lahir) },
           ]}
         />
       </div>

@@ -142,7 +142,7 @@ export default function ImportStudentsScreen({ token, backLabel, schoolName, onB
           nisn: r.nisn,
           kelas_id: kelasId,
           jenis_kelamin: r.jenisKelamin!,
-          tanggal_lahir: r.tanggalLahir!,
+          ...(r.tanggalLahir ? { tanggal_lahir: r.tanggalLahir } : {}),
         });
         perKelas.set(r.kelasNama, (perKelas.get(r.kelasNama) ?? 0) + 1);
       } catch (err) {
@@ -345,9 +345,9 @@ function UploadStep({
         <button onClick={unduhTemplate} className="mt-3 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50">
           Unduh Template Excel
         </button>
-        <p className="mt-3 text-xs text-slate-600">Kolom wajib: Nama Lengkap, NISN, Kelas, Jenis Kelamin, Tanggal Lahir.</p>
+        <p className="mt-3 text-xs text-slate-600">Kolom wajib: Nama Lengkap, NISN, Kelas, Jenis Kelamin.</p>
         <p className="mt-1 text-[11px] text-slate-400">
-          NISN 10 digit termasuk nol di awal (contoh 0061234567). Jenis kelamin: Laki-laki atau Perempuan. Tanggal lahir: YYYY-MM-DD atau DD/MM/YYYY.
+          NISN 10 digit termasuk nol di awal (contoh 0061234567). Jenis kelamin: Laki-laki atau Perempuan.
         </p>
 
         <div

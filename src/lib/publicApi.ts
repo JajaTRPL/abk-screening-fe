@@ -30,6 +30,8 @@ export interface AnakPublik {
 }
 
 export interface KonfirmasiAnak extends AnakPublik {
+  /** Dikirim backend Fagan untuk layar Konfirmasi Data Anak. */
+  jenis_kelamin?: "L" | "P";
   status_percobaan: "belum_mulai" | "sedang_berjalan" | "selesai";
 }
 

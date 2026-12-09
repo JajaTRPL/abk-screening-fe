@@ -51,7 +51,6 @@ describe("importSiswa", () => {
       "Nama siswa kosong",
       "NISN harus terdiri dari 10 digit",
       "Kelas kosong",
-      "Tanggal lahir kosong",
     ]);
     expect(rows[3].masalah).toEqual([
       "NISN sama dengan baris 3",

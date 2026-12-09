@@ -35,6 +35,7 @@ const ARTI_DEFAULT =
   "Hasil skrining menunjukkan adanya indikator pada aspek yang telah mencapai ambang batas untuk memerlukan skrining lanjutan. Hasil ini mengindikasikan perlunya perhatian lebih lanjut terhadap kondisi anak, tetapi belum dapat digunakan untuk memastikan adanya gangguan atau kondisi tertentu.";
 const REKOMENDASI_DEFAULT =
   "Orang tua/wali dan pihak sekolah disarankan untuk melakukan pengamatan lebih lanjut terhadap kondisi dan perilaku anak serta memberikan dukungan sesuai kebutuhannya. Pertimbangkan untuk berkonsultasi dengan psikolog atau tenaga profesional yang sesuai agar anak dapat memperoleh pemeriksaan dan pendampingan lebih lanjut.";
+const ARTI_TIDAK_PERLU = "Tidak ditemukan indikator yang mencapai ambang batas untuk skrining lanjutan. Hasil ini bukan diagnosis.";
 const SUB_LEVEL = "Ringkasan hasil setiap tahap skrining dan area yang memerlukan perhatian lebih lanjut, sesuai dengan aturan instrumen.";
 
 const th = "px-4 py-2.5 text-xs font-semibold text-slate-600";
@@ -90,12 +91,9 @@ export default function StudentResultScreen({ token, hasilId, onBackToList, onBa
   // Ditentukan backend (perlu_tindak_lanjut); hitung dari domain terindikasi hanya bila backend tidak mengirimnya.
   const perluTindakLanjut = h.perlu_tindak_lanjut ?? terindikasi.length > 0;
 
-  // Teks Level 1 dari kondisi yang berlaku: domain terindikasi bila ada, selain itu kondisi "tidak terindikasi".
-  // Teks yang sama di banyak domain (kategori hasil "Umum") cukup tampil sekali.
-  const sumberL1 = terindikasi.length > 0 ? terindikasi : h.hasil_kategori;
-  const unik = (xs: (string | null)[]) => [...new Set(xs.filter((x): x is string => !!x?.trim()))];
-  const artiL1 = unik(sumberL1.map((k) => k.deskripsi));
-  const rekomendasiL1 = unik(sumberL1.map((k) => k.rekomendasi));
+  // Teks Level 1 dari backend (teks_level_1, Fagan); teks cadangan hanya bila backend tidak mengirimnya.
+  const artiL1 = h.teks_level_1?.arti ?? (perluTindakLanjut ? ARTI_DEFAULT : ARTI_TIDAK_PERLU);
+  const rekomendasiL1 = h.teks_level_1 ? h.teks_level_1.rekomendasi : perluTindakLanjut ? REKOMENDASI_DEFAULT : null;
 
   function exportCsv(d: HasilDetail) {
     downloadRows(`hasil-${d.sesi.kode}-${d.siswa.nama.replace(/\s+/g, "-").toLowerCase()}.csv`, [
@@ -222,28 +220,15 @@ export default function StudentResultScreen({ token, hasilId, onBackToList, onBa
           {level1Done && (
             <>
               <InfoBlock title="Apa arti dari hasil ini?">
-                {artiL1.length > 0 ? (
-                  artiL1.map((a) => <p key={a}>{a}</p>)
-                ) : (
-                  <p>
-                    {perluTindakLanjut
-                      ? ARTI_DEFAULT
-                      : "Hasil skrining tidak menunjukkan indikator yang mencapai ambang batas untuk memerlukan skrining lanjutan. Tetap lakukan pemantauan rutin terhadap perkembangan anak."}
-                  </p>
-                )}
+                <p>{artiL1}</p>
+                {!rekomendasiL1 && <PentingNote />}
               </InfoBlock>
-              <InfoBlock title="Rekomendasi Langkah Selanjutnya">
-                {rekomendasiL1.length > 0 ? (
-                  rekomendasiL1.map((r) => <p key={r}>{r}</p>)
-                ) : (
-                  <p>
-                    {perluTindakLanjut
-                      ? REKOMENDASI_DEFAULT
-                      : "Lanjutkan pemantauan rutin perkembangan anak di sekolah maupun di rumah."}
-                  </p>
-                )}
-                <PentingNote />
-              </InfoBlock>
+              {rekomendasiL1 && (
+                <InfoBlock title="Rekomendasi Langkah Selanjutnya">
+                  <p>{rekomendasiL1}</p>
+                  <PentingNote />
+                </InfoBlock>
+              )}
             </>
           )}
         </Accordion>

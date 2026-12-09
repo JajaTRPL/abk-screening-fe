@@ -5,10 +5,10 @@
 import type { JenisKelamin, KelasDto } from "./schoolApi";
 import { excelSerialToIso } from "./xlsx";
 
-export const TEMPLATE_HEADER = ["Nama Lengkap", "NISN", "Kelas", "Jenis Kelamin", "Tanggal Lahir"];
+export const TEMPLATE_HEADER = ["Nama Lengkap", "NISN", "Kelas", "Jenis Kelamin"];
 export const TEMPLATE_CONTOH = [
-  ["Andi Pratama", "0061234561", "5A", "Laki-laki", "2015-03-14"],
-  ["Citra Dewi", "0061234563", "5A", "Perempuan", "14/08/2015"],
+  ["Andi Pratama", "0061234561", "5A", "Laki-laki"],
+  ["Citra Dewi", "0061234563", "5A", "Perempuan"],
 ];
 
 export interface ImportRow {
@@ -19,6 +19,7 @@ export interface ImportRow {
   kelasNama: string;
   jenisKelamin: JenisKelamin | null;
   jenisKelaminTeks: string;
+  /** Opsional: dibaca bila file lama masih punya kolom Tanggal Lahir. */
   tanggalLahir: string | null;
   /** Kelas yang sudah ada; null bila kelas baru akan dibuat. */
   kelasId: number | null;
@@ -78,7 +79,8 @@ function petaKolom(header: string[] | null) {
     nisn: cari(/nisn/, urutan.nisn),
     kelas: cari(/^kelas/, urutan.kelas),
     jk: cari(/jenis|kelamin|^jk$/, urutan.jk),
-    tgl: cari(/tanggal|lahir/, urutan.tgl),
+    // Kolom tanggal lahir opsional; bila file berjudul tidak memilikinya, tidak dibaca.
+    tgl: cari(/tanggal|lahir/, -1),
   };
 }
 
@@ -132,9 +134,8 @@ export function validasiImport(raw: string[][], kelasAda: KelasDto[], nisnTerdaf
     if (!jenisKelamin) masalah.push("Pilih Laki-laki atau Perempuan");
 
     const tanggalLahir = tglTeks ? parseTanggal(tglTeks) : null;
-    if (!tglTeks) masalah.push("Tanggal lahir kosong");
-    else if (!tanggalLahir) masalah.push("Tanggal lahir tidak valid");
-    else if (tanggalLahir > today) masalah.push("Tanggal lahir di masa depan");
+    if (tglTeks && !tanggalLahir) masalah.push("Tanggal lahir tidak valid");
+    else if (tanggalLahir && tanggalLahir > today) masalah.push("Tanggal lahir di masa depan");
 
     hasil.push({
       baris: i + 1,

@@ -166,7 +166,6 @@ export function StudentFormScreen({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [nama, setNama] = useState(siswa?.nama ?? "");
   const [nisn, setNisn] = useState(siswa?.nisn ?? "");
-  const [tanggalLahir, setTanggalLahir] = useState(siswa?.tanggal_lahir ?? "");
   const [jk, setJk] = useState<JenisKelamin | "">(siswa?.jenis_kelamin ?? "");
   const [kelasId, setKelasId] = useState<number | "">(siswa?.kelas.id ?? defaultKelasId ?? "");
   const [touched, setTouched] = useState(false);
@@ -181,11 +180,6 @@ export function StudentFormScreen({
           ? "Nama siswa minimal 3 karakter."
           : null,
     nisn: !/^\d{10}$/.test(nisn) ? "NISN harus terdiri dari 10 digit angka." : null,
-    tanggalLahir: !tanggalLahir
-      ? "Tanggal lahir wajib diisi."
-      : tanggalLahir > new Date().toISOString().slice(0, 10)
-        ? "Tanggal lahir tidak boleh di masa depan."
-        : null,
     kelas: kelasId === "" ? (kelasList.length === 0 ? "Belum ada kelas. Tambahkan kelas terlebih dahulu." : "Pilih kelas siswa.") : null,
     jk: jk === "" ? "Pilih jenis kelamin." : null,
   };
@@ -197,7 +191,8 @@ export function StudentFormScreen({
     setSaving(true);
     setError(null);
     try {
-      const input = { nama: nama.trim(), nisn, tanggal_lahir: tanggalLahir, jenis_kelamin: jk, kelas_id: kelasId };
+      // Tanggal lahir opsional di backend dan tidak ditampilkan; tidak dikirim agar data lama tetap.
+      const input = { nama: nama.trim(), nisn, jenis_kelamin: jk, kelas_id: kelasId };
       const res = siswa ? await updateSiswa(token, siswa.id, input) : await createSiswa(token, input);
       onSaved(res.data, res.message);
     } catch (err) {
@@ -248,16 +243,6 @@ export function StudentFormScreen({
             maxLength={10}
             onChange={(e) => setNisn(e.target.value.replace(/\D/g, ""))}
             placeholder="Masukkan NISN 10 digit"
-            className={pageInput}
-          />
-        </Field>
-        <Field label="Tanggal Lahir" htmlFor="stu-tgl" required error={err("tanggalLahir")}>
-          <input
-            id="stu-tgl"
-            type="date"
-            value={tanggalLahir}
-            max={new Date().toISOString().slice(0, 10)}
-            onChange={(e) => setTanggalLahir(e.target.value)}
             className={pageInput}
           />
         </Field>

@@ -75,7 +75,6 @@ export interface TesPilihan {
 export interface DashboardDto {
   total_sesi: number;
   sesi_aktif: number;
-  total_siswa: number;
   siswa_diskrining: number;
   sesi_terbaru: SesiDto[];
 }
@@ -92,8 +91,8 @@ export interface SiswaDto {
   id: number;
   nisn: string;
   nama: string;
-  /** YYYY-MM-DD */
-  tanggal_lahir: string;
+  /** YYYY-MM-DD; opsional di backend (Fagan), tidak ditampilkan. */
+  tanggal_lahir: string | null;
   jenis_kelamin: JenisKelamin;
   kelas: { id: number; nama: string; tahun_ajaran: string };
 }
@@ -101,7 +100,8 @@ export interface SiswaDto {
 export interface SiswaInput {
   nisn: string;
   nama: string;
-  tanggal_lahir: string;
+  /** Opsional; tidak dikirim = tanggal lahir lama dipertahankan saat ubah. */
+  tanggal_lahir?: string;
   jenis_kelamin: JenisKelamin;
   kelas_id: number;
 }
@@ -144,6 +144,8 @@ export interface HasilDetail {
   kesimpulan: string | null;
   /** Dari backend (Fagan): true bila ada domain Level 1 terindikasi; null selama Level 1 belum dikirim. */
   perlu_tindak_lanjut: boolean | null;
+  /** Teks umum Level 1 dari backend (Fagan); rekomendasi null = blok rekomendasi disembunyikan. */
+  teks_level_1: { arti: string; rekomendasi: string | null } | null;
   hasil_kategori: {
     kategori_asesmen_id: number;
     nama: string;
@@ -304,66 +306,66 @@ export async function deleteSesi(token: string, id: number): Promise<Mutasi> {
 
 // ---------------------------------------------------------------- Hasil
 
-// Respons hasil mengikuti rancangan Fagan (capstone-backend origin/dev). Data yang belum ada di rancangan
-// itu dikirim backend di kunci `tambahan`. Fungsi di bawah menyusunnya kembali ke bentuk HasilRow/HasilDetail
-// yang dipakai layar, sehingga tampilan tidak perlu berubah.
+// Respons hasil mengikuti rancangan Fagan (capstone-backend origin/dev). Fungsi di bawah menyusunnya ke bentuk
+// HasilRow/HasilDetail yang dipakai layar. Daftar hasil hanya berisi hasil yang sudah selesai seluruh tahapnya;
+// peserta yang masih mengisi hanya terhitung di `sesi.jumlah_belum_selesai`.
+
+type FaganTahap = "level_1" | "level_1_dan_2";
+const KE_FAGAN: Record<Tahap, FaganTahap> = { level1: "level_1", level2: "level_1_dan_2" };
 
 interface FaganHasilItem {
   id: number;
-  siswa: { nama: string; kelas: string };
+  siswa: { nama: string; kelas: string; kelas_id?: number };
+  tahap?: FaganTahap;
   status: "selesai" | "belum_selesai";
 }
 
-interface FaganHasilTambahan {
-  siswa_id?: number;
-  nisn?: string;
-  kelas_id?: number;
-  selesai?: boolean;
-  level1_selesai?: boolean;
-  tahap?: Tahap;
-  nama_responden?: string;
-  hubungan_responden?: string;
-  waktu_mulai?: string;
-  waktu_selesai?: string | null;
-  jumlah_domain_terindikasi?: number;
-  domain_terindikasi?: string[];
-}
-
 interface FaganDaftarHasil {
-  sesi: { id: number; nama: string; kode: string; status: SessionStatus; jumlah_peserta: number };
+  sesi: { id: number; nama: string; kode: string; status: SessionStatus; jumlah_peserta: number; jumlah_selesai?: number; jumlah_belum_selesai?: number };
+  ringkasan?: { level_1: number; level_2: number };
   items: FaganHasilItem[];
-  tambahan?: Record<string, FaganHasilTambahan>;
 }
 
-function dariFaganRow(it: FaganHasilItem, x: FaganHasilTambahan = {}): HasilRow {
-  const selesai = x.selesai ?? it.status === "selesai";
+export interface DaftarHasil extends Paged<HasilRow> {
+  /** Jumlah hasil selesai (Level 1) dan yang lanjut ke Level 2; tidak terpengaruh filter daftar. */
+  ringkasan: { level_1: number; level_2: number };
+  jumlah_belum_selesai: number;
+}
+
+function dariFaganRow(it: FaganHasilItem): HasilRow {
+  const selesai = it.status === "selesai";
   return {
     id: it.id,
-    siswa: { id: x.siswa_id ?? 0, nama: it.siswa.nama, nisn: x.nisn ?? "", kelas: { id: x.kelas_id ?? 0, nama: it.siswa.kelas } },
-    nama_responden: x.nama_responden ?? "",
-    hubungan_responden: x.hubungan_responden ?? "",
+    siswa: { id: 0, nama: it.siswa.nama, nisn: "", kelas: { id: it.siswa.kelas_id ?? 0, nama: it.siswa.kelas } },
+    nama_responden: "",
+    hubungan_responden: "",
     status: selesai ? "selesai" : "sedang_berjalan",
     selesai,
-    level1_selesai: x.level1_selesai ?? selesai,
-    tahap: x.tahap ?? "level1",
-    waktu_mulai: x.waktu_mulai ?? "",
-    waktu_selesai: x.waktu_selesai ?? null,
-    jumlah_domain_terindikasi: x.jumlah_domain_terindikasi ?? 0,
-    domain_terindikasi: x.domain_terindikasi ?? [],
+    level1_selesai: selesai,
+    tahap: it.tahap === "level_1_dan_2" ? "level2" : "level1",
+    waktu_mulai: "",
+    waktu_selesai: null,
+    jumlah_domain_terindikasi: 0,
+    domain_terindikasi: [],
   };
 }
 
 export async function fetchHasilSesi(
   auth: SchoolAuth,
   sesiId: number,
-  q: { page?: number; limit?: number; search?: string; kelas_id?: number | ""; tahap?: Tahap | ""; status?: string },
+  q: { page?: number; limit?: number; search?: string; kelas_id?: number | ""; tahap?: Tahap | ""; sort?: "asc" | "desc" },
   signal?: AbortSignal,
-): Promise<Paged<HasilRow>> {
+): Promise<DaftarHasil> {
   const { token, base } = scope(auth);
-  // Rancangan Fagan memakai status "belum_selesai" untuk yang masih berjalan.
-  const query = { ...q, status: q.status === "sedang_berjalan" ? "belum_selesai" : q.status };
+  const query = { ...q, tahap: q.tahap ? KE_FAGAN[q.tahap] : undefined };
   const { data, pagination } = await api<FaganDaftarHasil>(token, `${base}/sesi/${sesiId}/hasil`, { query, signal });
-  return { items: data.items.map((it) => dariFaganRow(it, data.tambahan?.[it.id])), pagination: pagination! };
+  const items = data.items.map(dariFaganRow);
+  return {
+    items,
+    pagination: pagination!,
+    ringkasan: data.ringkasan ?? { level_1: pagination?.total ?? items.length, level_2: items.filter((r) => r.tahap === "level2").length },
+    jumlah_belum_selesai: data.sesi.jumlah_belum_selesai ?? 0,
+  };
 }
 
 interface FaganHasilDetail {
@@ -376,6 +378,7 @@ interface FaganHasilDetail {
   waktu_selesai: string | null;
   kesimpulan: string | null;
   perlu_tindak_lanjut: boolean | null;
+  teks_level_1?: { arti: string; rekomendasi: string | null };
   hasil_kategori: {
     kategori: { id: number; nama: string; urutan: number };
     skor_tertinggi: number;
@@ -473,6 +476,7 @@ function dariFaganDetail(d: FaganHasilDetail): HasilDetail {
     tahap: x.tahap ?? (d.hasil_tes.length > 0 ? "level2" : "level1"),
     kesimpulan: d.kesimpulan,
     perlu_tindak_lanjut: d.perlu_tindak_lanjut ?? null,
+    teks_level_1: d.teks_level_1 ?? null,
     hasil_kategori: d.hasil_kategori.map((k) => ({
       kategori_asesmen_id: k.kategori.id,
       nama: k.kategori.nama,
