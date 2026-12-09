@@ -39,7 +39,7 @@ export default function JoinScreen({ onBack, onFound }: Props) {
       <SessionCard className="max-w-md text-center">
         <PlayIllustration className="mx-auto h-auto w-full max-w-xs" />
 
-        <h1 className="mt-5 text-xl font-bold text-slate-900">Ikuti Skrining</h1>
+        <h1 className="mt-4 text-lg font-bold text-slate-900 sm:mt-5 sm:text-xl">Ikuti Skrining</h1>
         <p className="mt-1.5 text-sm leading-relaxed text-slate-500">
           Masukkan kode sesi yang diberikan oleh pihak sekolah untuk mengisi skrining bagi anak Anda
         </p>
@@ -67,7 +67,7 @@ export default function JoinScreen({ onBack, onFound }: Props) {
           {checking ? "Memeriksa kode..." : "Gabung Sesi"}
         </button>
 
-        <div className="mt-6 flex gap-2.5 rounded-xl bg-[#EAF0FE] p-4 text-left">
+        <div className="mt-5 flex gap-2.5 rounded-xl bg-[#EAF0FE] p-4 text-left sm:mt-6">
           <InfoIcon className="mt-0.5 h-4 w-4 shrink-0 text-[#3159DB]" />
           <div>
             <p className="text-xs font-semibold text-slate-900">Perlu Diketahui</p>

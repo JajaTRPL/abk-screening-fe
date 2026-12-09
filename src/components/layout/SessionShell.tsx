@@ -21,7 +21,12 @@ export default function SessionShell({
         <header className="flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3 sm:px-8">
           <div className="flex min-w-0 items-center gap-2.5">
             <img src={logo} alt="" className="h-8 w-8 shrink-0" />
-            <span className="truncate text-sm font-semibold text-slate-900">{title}</span>
+            <div className="min-w-0 leading-tight">
+              <p className="truncate text-sm font-bold text-slate-900">{title}</p>
+              <p className="max-w-[11rem] text-[10px] text-slate-500 sm:max-w-none sm:text-[11px]">
+                Sistem Pemetaan Potensi &amp; Perkembangan Anak
+              </p>
+            </div>
           </div>
           {badge && (
             <span className="shrink-0 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-600 sm:px-4 sm:text-sm">
@@ -33,7 +38,7 @@ export default function SessionShell({
       <div
         className={
           centered
-            ? "flex flex-1 items-center justify-center px-4 py-10 sm:py-16"
+            ? "flex flex-1 items-start justify-center px-4 py-4 sm:items-center sm:py-16"
             : "flex flex-1 flex-col"
         }
       >
@@ -52,7 +57,7 @@ export function SessionCard({
 }) {
   return (
     <div
-      className={`w-full rounded-2xl border border-slate-200 bg-white p-6 shadow-[0_12px_40px_-16px_rgba(15,23,42,0.12)] sm:p-8 ${className}`}
+      className={`w-full rounded-2xl border border-slate-200 bg-white p-4 shadow-[0_12px_40px_-16px_rgba(15,23,42,0.12)] sm:p-8 ${className}`}
     >
       {children}
     </div>
@@ -62,7 +67,7 @@ export function SessionCard({
 export function CardHeading({ title, description }: { title: string; description: string }) {
   return (
     <div>
-      <h1 className="text-xl font-bold text-slate-900">{title}</h1>
+      <h1 className="text-lg font-bold text-slate-900 sm:text-xl">{title}</h1>
       <p className="mt-1.5 text-sm leading-relaxed text-slate-500">{description}</p>
     </div>
   );
@@ -120,11 +125,16 @@ export function SessionActions({
   onSubmit?: () => void;
 }) {
   return (
-    <div className="mt-8 flex items-center justify-end gap-3">
-      <button type="button" onClick={onBack} className={secondaryButtonClass}>
+    <div className="mt-6 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:items-center sm:justify-end">
+      <button type="button" onClick={onBack} className={`${secondaryButtonClass} w-full sm:w-auto`}>
         Kembali
       </button>
-      <button type={onSubmit ? "button" : "submit"} onClick={onSubmit} disabled={disabled} className={primaryButtonClass}>
+      <button
+        type={onSubmit ? "button" : "submit"}
+        onClick={onSubmit}
+        disabled={disabled}
+        className={`${primaryButtonClass} w-full sm:w-auto`}
+      >
         {submitLabel}
       </button>
     </div>
