@@ -80,6 +80,8 @@ export default function SchoolFormScreen({ token, school, onBack, onSaved }: Pro
   const [showPw, setShowPw] = useState(false);
   const [aktif, setAktif] = useState(school?.aktif ?? true);
   const [touched, setTouched] = useState(false);
+  /** Id isian yang sudah ditinggalkan (blur); pesan error tampil per isian, karena tombol simpan nonaktif sampai valid. */
+  const [dilihat, setDilihat] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
   const [wilayah, setWilayah] = useState<DataWilayah>({});
 
@@ -118,7 +120,19 @@ export default function SchoolFormScreen({ token, school, onBack, onSaved }: Pro
     password: (isNew || password) && password.length < 6 ? "Password minimal 6 karakter." : null,
   };
   const valid = Object.values(errors).every((e) => !e);
-  const show = (e: string | null) => (touched ? e : null);
+  // Saat edit, tombol simpan aktif hanya bila ada perubahan.
+  const berubah =
+    isNew ||
+    nama.trim() !== school.nama ||
+    npsn !== (school.npsn ?? "") ||
+    jalan !== awal.jalan ||
+    provinsi !== awal.provinsi ||
+    kota !== awal.kota ||
+    kecamatan !== awal.kecamatan ||
+    emailLower !== school.email.toLowerCase() ||
+    password !== "" ||
+    aktif !== school.aktif;
+  const show = (e: string | null, id: string) => (touched || dilihat.has(id) ? e : null);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -138,7 +152,14 @@ export default function SchoolFormScreen({ token, school, onBack, onSaved }: Pro
   }
 
   return (
-    <form onSubmit={submit} noValidate>
+    <form
+      onSubmit={submit}
+      noValidate
+      onBlurCapture={(e) => {
+        const id = (e.target as HTMLElement).id;
+        if (id && !dilihat.has(id)) setDilihat((prev) => new Set(prev).add(id));
+      }}
+    >
       <PageHeader
         breadcrumb={
           <span className="flex items-center gap-1.5 text-xs">
@@ -156,10 +177,10 @@ export default function SchoolFormScreen({ token, school, onBack, onSaved }: Pro
       <Card className="mt-6 p-5 sm:p-7">
         <h2 className="text-base font-bold text-slate-900">Informasi Sekolah</h2>
         <div className="mt-5 grid gap-x-4 gap-y-5 sm:grid-cols-2">
-          <Field label="Nama Sekolah" htmlFor="sch-nama" required error={show(errors.nama)}>
+          <Field label="Nama Sekolah" htmlFor="sch-nama" required error={show(errors.nama, "sch-nama")}>
             <input id="sch-nama" value={nama} maxLength={150} onChange={(e) => setNama(e.target.value)} placeholder="Masukkan nama sekolah..." className={input} />
           </Field>
-          <Field label="NPSN" htmlFor="sch-npsn" required error={show(errors.npsn)}>
+          <Field label="NPSN" htmlFor="sch-npsn" required error={show(errors.npsn, "sch-npsn")}>
             <input
               id="sch-npsn"
               value={npsn}
@@ -171,16 +192,16 @@ export default function SchoolFormScreen({ token, school, onBack, onSaved }: Pro
             />
           </Field>
           <div className="sm:col-span-2">
-            <Field label="Alamat Lengkap" htmlFor="sch-jalan" required error={show(errors.jalan)}>
+            <Field label="Alamat Lengkap" htmlFor="sch-jalan" required error={show(errors.jalan, "sch-jalan")}>
               <input id="sch-jalan" value={jalan} onChange={(e) => setJalan(e.target.value)} placeholder="Masukkan alamat lengkap..." className={input} />
             </Field>
           </div>
         </div>
         <div className="mt-5 grid gap-x-4 gap-y-5 sm:grid-cols-3">
-          <Field label="Provinsi" htmlFor="sch-prov" required error={show(errors.provinsi)}>
+          <Field label="Provinsi" htmlFor="sch-prov" required error={show(errors.provinsi, "sch-prov")}>
             <Select id="sch-prov" value={provinsi} onChange={pilihProvinsi} placeholder="Pilih provinsi" options={PROVINSI} />
           </Field>
-          <Field label="Kabupaten/Kota" htmlFor="sch-kota" required error={show(errors.kota)}>
+          <Field label="Kabupaten/Kota" htmlFor="sch-kota" required error={show(errors.kota, "sch-kota")}>
             <Select
               id="sch-kota"
               value={kota}
@@ -190,7 +211,7 @@ export default function SchoolFormScreen({ token, school, onBack, onSaved }: Pro
               disabled={!provinsi}
             />
           </Field>
-          <Field label="Kecamatan" htmlFor="sch-kec" required error={show(errors.kecamatan)}>
+          <Field label="Kecamatan" htmlFor="sch-kec" required error={show(errors.kecamatan, "sch-kec")}>
             <Select
               id="sch-kec"
               value={kecamatan}
@@ -204,7 +225,7 @@ export default function SchoolFormScreen({ token, school, onBack, onSaved }: Pro
 
         <h2 className="mt-8 text-base font-bold text-slate-900">Informasi Akun Sekolah</h2>
         <div className="mt-5 grid gap-x-4 gap-y-5 sm:grid-cols-2">
-          <Field label="Email Sekolah" htmlFor="sch-email" required error={show(errors.email)}>
+          <Field label="Email Sekolah" htmlFor="sch-email" required error={show(errors.email, "sch-email")}>
             <input id="sch-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Masukkan alamat email sekolah..." className={input} />
           </Field>
           <Field
@@ -212,7 +233,7 @@ export default function SchoolFormScreen({ token, school, onBack, onSaved }: Pro
             htmlFor="sch-pw"
             required={isNew}
             hint={isNew ? undefined : "Kosongkan jika tidak ingin mengubah password."}
-            error={show(errors.password)}
+            error={show(errors.password, "sch-pw")}
           >
             <div className="relative">
               <input
@@ -246,8 +267,9 @@ export default function SchoolFormScreen({ token, school, onBack, onSaved }: Pro
           </button>
           <button
             type="submit"
-            disabled={saving}
-            className="rounded-lg bg-[#3159DB] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#2849b8] disabled:cursor-not-allowed disabled:opacity-60"
+            disabled={saving || !valid || !berubah}
+            title={!valid ? "Lengkapi semua isian wajib terlebih dahulu" : !berubah ? "Belum ada perubahan" : undefined}
+            className="rounded-lg bg-[#3159DB] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#2849b8] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
           >
             {saving ? "Menyimpan..." : isNew ? "Simpan Sekolah" : "Simpan Perubahan"}
           </button>
