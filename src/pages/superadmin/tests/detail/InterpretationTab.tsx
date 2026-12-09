@@ -1,6 +1,8 @@
 import ErrorBanner from "../../../../components/ui/ErrorBanner";
 import { AlertIcon } from "../../../../components/ui/Icons";
-import { fetchInterpretation, saveInterpretation } from "../../../../lib/testsApi";
+import { errorMessage } from "../../../../lib/api";
+import { notifyCorner as toast } from "../../../../lib/notify";
+import { fetchInterpretation, resetInterpretation, saveInterpretation } from "../../../../lib/testsApi";
 import { useApi } from "../../../../lib/useApi";
 import DomainInterpretation from "./DomainInterpretation";
 import RangeInterpretation from "./RangeInterpretation";
@@ -8,6 +10,16 @@ import type { TabProps } from "./TestDetailScreen";
 
 export default function InterpretationTab({ token, test }: TabProps) {
   const { data, loading, error, reload } = useApi((signal) => fetchInterpretation(token, test.id, signal), [token, test.id]);
+
+  async function kosongkan(id: string | number) {
+    try {
+      const { message } = await resetInterpretation(token, test.id, id);
+      toast.success(message || "Narasi interpretasi berhasil dikosongkan");
+      reload();
+    } catch (err) {
+      toast.error("Narasi interpretasi gagal dikosongkan", errorMessage(err));
+    }
+  }
 
   return (
     <>
@@ -20,6 +32,7 @@ export default function InterpretationTab({ token, test }: TabProps) {
             await saveInterpretation(token, test.id, id, { deskripsi: d, rekomendasi: r });
             reload();
           }}
+          onReset={kosongkan}
         />
       )}
 
@@ -31,6 +44,7 @@ export default function InterpretationTab({ token, test }: TabProps) {
             await saveInterpretation(token, test.id, id, { deskripsi: d, rekomendasi: r });
             reload();
           }}
+          onReset={kosongkan}
         />
       )}
 

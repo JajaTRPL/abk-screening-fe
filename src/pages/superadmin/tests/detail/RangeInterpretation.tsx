@@ -4,6 +4,7 @@ import { Card } from "../../../../components/ui/Form";
 import { SearchIcon } from "../../../../components/ui/Icons";
 import Pagination, { usePagination } from "../../../../components/ui/Pagination";
 import type { Level2InterpretationItem } from "../../../../lib/testsApi";
+import { ConfirmDialog } from "../../../../components/ui/Modal";
 import { Clamp, NarrativeModal } from "./DomainInterpretation";
 
 const PER_PAGE = 6;
@@ -12,12 +13,15 @@ interface Props {
   items: Level2InterpretationItem[];
   loading: boolean;
   onSave: (id: number, deskripsi: string, rekomendasi: string) => Promise<void>;
+  /** Mengosongkan deskripsi & rekomendasi baris ini. */
+  onReset: (id: number) => Promise<void>;
 }
 
 /** Kategori hasil tes Level 2: deskripsi & rekomendasi tiap rentang skor. */
-export default function RangeInterpretation({ items, loading, onSave }: Props) {
+export default function RangeInterpretation({ items, loading, onSave, onReset }: Props) {
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<Level2InterpretationItem | null>(null);
+  const [resetting, setResetting] = useState<Level2InterpretationItem | null>(null);
 
   const q = query.trim().toLowerCase();
   const rows = q ? items.filter((r) => r.kategori.toLowerCase().includes(q)) : items;
@@ -42,7 +46,16 @@ export default function RangeInterpretation({ items, loading, onSave }: Props) {
       header: "Aksi",
       card: "actions",
       className: "text-right",
-      cell: (r) => <LinkButton onClick={() => setEditing(r)}>Edit</LinkButton>,
+      cell: (r) => (
+        <span className="inline-flex gap-3">
+          <LinkButton onClick={() => setEditing(r)}>Edit</LinkButton>
+          {(r.deskripsi?.trim() || r.rekomendasi?.trim()) && (
+            <LinkButton danger onClick={() => setResetting(r)}>
+              Kosongkan
+            </LinkButton>
+          )}
+        </span>
+      ),
     },
   ];
 
@@ -91,6 +104,19 @@ export default function RangeInterpretation({ items, loading, onSave }: Props) {
           onSave={async (d, r) => {
             await onSave(editing.id, d, r);
             setEditing(null);
+          }}
+        />
+      )}
+      {resetting && (
+        <ConfirmDialog
+          title="Kosongkan narasi interpretasi?"
+          message={`Deskripsi dan rekomendasi untuk ${resetting.kategori} (rentang ${resetting.rentang_label}) akan dikosongkan. Hasil skrining yang sudah tersimpan tidak berubah.`}
+          confirmLabel="Kosongkan"
+          onCancel={() => setResetting(null)}
+          onConfirm={() => {
+            const r = resetting;
+            setResetting(null);
+            void onReset(r.id);
           }}
         />
       )}

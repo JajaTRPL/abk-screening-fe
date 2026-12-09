@@ -1,4 +1,6 @@
-/** Kelompok skoring tes Level 2, ditentukan oleh domain tes. */
+import type { MetodeSkoring } from "./testsApi";
+
+/** Kelompok skoring tes Level 2. */
 export interface ScoringGroup {
   kelompok: string;
   rumus: string;
@@ -49,7 +51,16 @@ const GROUPS: { kunci: string[]; group: ScoringGroup }[] = [
   },
 ];
 
-/** Cocokkan nama domain (huruf kecil, mengandung kata kunci); null bila domain di luar tabel. */
+/** Nama kelompok skoring per metode yang dikirim backend (`metode_skoring`). */
+export const KELOMPOK_METODE: Record<MetodeSkoring, string> = {
+  total: "Penjumlahan Skor",
+  rata_rata: "Penjumlahan dan Rata-Rata",
+  prorata: "Penjumlahan dengan faktor konversi",
+  t_score: "Penjumlahan dan lookup tabel",
+  per_item: "Penilaian independen per item",
+};
+
+/** Cadangan untuk backend lama yang belum mengirim metode_skoring: cocokkan nama domain (huruf kecil, mengandung kata kunci); null bila domain di luar tabel. */
 export function scoringGroup(namaDomain: string | undefined): ScoringGroup | null {
   const n = (namaDomain ?? "").toLowerCase();
   return GROUPS.find((g) => g.kunci.some((k) => n.includes(k)))?.group ?? null;

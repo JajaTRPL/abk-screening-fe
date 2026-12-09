@@ -14,6 +14,7 @@ import { deleteQuestion, fetchKategori, fetchQuestions, type QuestionDto } from 
 import { useApi } from "../../../../lib/useApi";
 import QuestionFilter, { EMPTY_FILTER, type QuestionFilterValue } from "./QuestionFilter";
 import QuestionForm from "./QuestionForm";
+import QuestionOrderModal from "./QuestionOrderModal";
 import type { TabProps } from "./TestDetailScreen";
 
 const PER_PAGE = 5;
@@ -26,6 +27,7 @@ export default function QuestionsTab({ token, test, onChanged }: TabProps) {
   const [editing, setEditing] = useState<QuestionDto | "new" | null>(null);
   const [deleting, setDeleting] = useState<QuestionDto | null>(null);
   const [busy, setBusy] = useState(false);
+  const [ordering, setOrdering] = useState(false);
 
   const { status, domainId } = filter;
   const filtered = status !== "" || domainId !== "";
@@ -145,7 +147,16 @@ export default function QuestionsTab({ token, test, onChanged }: TabProps) {
             className="min-w-0 flex-1 bg-transparent text-xs outline-none placeholder:text-slate-400"
           />
         </label>
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setOrdering(true)}
+            disabled={(data?.pagination.total ?? 0) < 2}
+            title={(data?.pagination.total ?? 0) < 2 ? "Butuh minimal 2 pertanyaan" : undefined}
+            className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Atur Urutan
+          </button>
           <StartButton label="Tambah Pertanyaan" onClick={() => setEditing("new")} />
         </div>
       </Card>
@@ -165,6 +176,19 @@ export default function QuestionsTab({ token, test, onChanged }: TabProps) {
         )}
         <Pagination {...pager} unit="data" onChange={setPage} />
       </Card>
+
+      {ordering && (
+        <QuestionOrderModal
+          token={token}
+          testId={test.id}
+          onClose={() => setOrdering(false)}
+          onSaved={() => {
+            setOrdering(false);
+            reload();
+            onChanged();
+          }}
+        />
+      )}
 
       {deleting && (
         <Modal title="Hapus Pertanyaan?" onClose={() => setDeleting(null)}>

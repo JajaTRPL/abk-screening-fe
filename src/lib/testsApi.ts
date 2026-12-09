@@ -127,7 +127,8 @@ export interface AnswerOptionDto {
   label: string;
   teks: string;
   penjelasan?: string | null;
-  skor: number;
+  /** null hanya pada opsi bawaan seed (tidak bernilai); form tetap mewajibkan skor. */
+  skor: number | null;
   urutan: number;
 }
 
@@ -141,8 +142,16 @@ export interface QuestionDto {
   kategori: DomainRef | null;
   opsi_jawaban: AnswerOptionDto[];
   /** Pertanyaan ini hanya muncul bila jawaban pertanyaan lain memenuhi syarat (percabangan). */
-  kondisi_pemicu: unknown | null;
+  kondisi_pemicu: KondisiPemicu | null;
   memiliki_riwayat_jawaban: boolean;
+}
+
+export interface KondisiPemicu {
+  pemicu_pertanyaan_id: number;
+  pemicu_opsi_id: number | null;
+  operator: "eq" | "gte" | "in";
+  nilai: number | null;
+  pertanyaan_pemicu?: { id: number; nomor_urut: number; teks: string } | null;
 }
 
 export interface QuestionStats {
@@ -176,7 +185,9 @@ export interface QuestionInput {
   kategori_asesmen_id?: number;
   tipe_jawaban: AnswerType;
   aktif: boolean;
-  opsi_jawaban: Omit<AnswerOptionDto, "id">[];
+  opsi_jawaban: (Omit<AnswerOptionDto, "id" | "skor"> & { skor: number })[];
+  /** null = bukan pertanyaan bercabang (menghapus pemicu yang ada). */
+  kondisi_pemicu: Omit<KondisiPemicu, "pertanyaan_pemicu"> | null;
 }
 
 export async function createQuestion(token: string, testId: number, input: QuestionInput) {
@@ -185,6 +196,29 @@ export async function createQuestion(token: string, testId: number, input: Quest
 
 export async function updateQuestion(token: string, testId: number, id: number, input: QuestionInput) {
   return (await api<QuestionDto>(token, `${BASE}/${testId}/pertanyaan/${id}`, { method: "PUT", body: input })).data;
+}
+
+export interface KandidatPemicu {
+  id: number;
+  nomor_urut: number;
+  teks: string;
+  tipe_jawaban: AnswerType;
+  opsi_jawaban: { id: number; label: string; teks: string; skor: number | null; urutan: number }[];
+}
+
+/**
+ * Pertanyaan yang boleh menjadi pemicu. Saat mengedit, kirim id pertanyaannya agar backend membuang
+ * pertanyaan itu sendiri dan turunannya (mencegah rantai pemicu melingkar).
+ */
+export async function fetchKandidatPemicu(token: string, testId: number, pertanyaanId: number | null, signal?: AbortSignal) {
+  const query = pertanyaanId ? { pertanyaan_id: pertanyaanId } : undefined;
+  return (await api<KandidatPemicu[]>(token, `${BASE}/${testId}/pertanyaan/opsi-pemicu`, { query, signal })).data;
+}
+
+/** Simpan urutan seluruh pertanyaan sekaligus; nomor_urut mulai 1. */
+export async function saveQuestionOrder(token: string, testId: number, ids: number[]) {
+  const urutan = ids.map((id, i) => ({ id, nomor_urut: i + 1 }));
+  return api(token, `${BASE}/${testId}/pertanyaan/urutan`, { method: "PATCH", body: { urutan } });
 }
 
 /** Ditolak backend bila pertanyaan sudah punya jawaban siswa atau masih menjadi pemicu pertanyaan lain. */
@@ -274,9 +308,25 @@ export interface ScoreRangeDto {
   urutan: number;
 }
 
+export type MetodeSkoring = "total" | "rata_rata" | "prorata" | "t_score" | "per_item";
+
+/** Baris tabel konversi skor mentah ke T-Score; hanya dibaca (diisi lewat seed backend). */
+export interface KonversiTScore {
+  skor_mentah: number;
+  t_score: number;
+  se: number;
+}
+
 export type ScoringData =
   | { level: 1; metode_penilaian: string; aturan: DomainRule[] }
-  | { level: 2; metode_penilaian: { rumus: string; hasil_perhitungan: string; keluaran: string }; rentang: ScoreRangeDto[] };
+  | {
+      level: 2;
+      /** Tidak ada pada backend lama. */
+      metode_skoring?: MetodeSkoring;
+      metode_penilaian: { rumus: string; hasil_perhitungan: string; keluaran: string };
+      rentang: ScoreRangeDto[];
+      konversi_t_score?: KonversiTScore[];
+    };
 
 export async function fetchScoring(token: string, testId: number, signal?: AbortSignal) {
   return (await api<ScoringData>(token, `${BASE}/${testId}/penilaian`, { signal })).data;
@@ -353,4 +403,9 @@ export async function saveInterpretation(
   text: { deskripsi: string; rekomendasi: string },
 ) {
   await api(token, `${BASE}/${testId}/interpretasi/${id}`, { method: "PATCH", body: text });
+}
+
+/** Mengosongkan narasi (deskripsi & rekomendasi) satu interpretasi; id sama seperti saveInterpretation. */
+export async function resetInterpretation(token: string, testId: number, id: string | number) {
+  return api(token, `${BASE}/${testId}/interpretasi/${id}`, { method: "DELETE" });
 }

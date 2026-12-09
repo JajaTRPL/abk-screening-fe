@@ -3,7 +3,7 @@ import DataTable, { LinkButton, type Column } from "../../../../components/ui/Da
 import ErrorBanner from "../../../../components/ui/ErrorBanner";
 import { Card, Field, inputClass } from "../../../../components/ui/Form";
 import { SearchIcon } from "../../../../components/ui/Icons";
-import Modal from "../../../../components/ui/Modal";
+import Modal, { ConfirmDialog } from "../../../../components/ui/Modal";
 import Pagination, { usePagination } from "../../../../components/ui/Pagination";
 import { errorMessage } from "../../../../lib/api";
 import { notifyCorner as toast } from "../../../../lib/notify";
@@ -16,6 +16,8 @@ interface Props {
   loading: boolean;
   /** id = "<domainId>-<kondisi>". */
   onSave: (id: string, deskripsi: string, rekomendasi: string) => Promise<void>;
+  /** Mengosongkan deskripsi & rekomendasi baris ini. */
+  onReset: (id: string) => Promise<void>;
 }
 
 /** Satu baris tabel = satu kategori hasil (memenuhi / belum memenuhi ambang) dari satu domain. */
@@ -35,9 +37,10 @@ export function Clamp({ text }: { text: string | null }) {
 const kategoriClass = (r: Row) => (r.terindikasi ? "text-orange-600" : "text-emerald-600");
 
 /** Kategori hasil tes Level 1: tabel deskripsi & rekomendasi tiap domain untuk kedua kondisi hasil. */
-export default function DomainInterpretation({ items, loading, onSave }: Props) {
+export default function DomainInterpretation({ items, loading, onSave, onReset }: Props) {
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState<Row | null>(null);
+  const [resetting, setResetting] = useState<Row | null>(null);
 
   const all: Row[] = items.flatMap((d) =>
     // Urutkan "belum memenuhi" dulu, lalu "memenuhi", agar tiap domain tampil berpasangan.
@@ -62,7 +65,16 @@ export default function DomainInterpretation({ items, loading, onSave }: Props) 
       header: "Aksi",
       card: "actions",
       className: "text-right",
-      cell: (r) => <LinkButton onClick={() => setEditing(r)}>Edit</LinkButton>,
+      cell: (r) => (
+        <span className="inline-flex gap-3">
+          <LinkButton onClick={() => setEditing(r)}>Edit</LinkButton>
+          {(r.deskripsi?.trim() || r.rekomendasi?.trim()) && (
+            <LinkButton danger onClick={() => setResetting(r)}>
+              Kosongkan
+            </LinkButton>
+          )}
+        </span>
+      ),
     },
   ];
 
@@ -114,6 +126,19 @@ export default function DomainInterpretation({ items, loading, onSave }: Props) 
           onSave={async (d, r) => {
             await onSave(editing.id, d, r);
             setEditing(null);
+          }}
+        />
+      )}
+      {resetting && (
+        <ConfirmDialog
+          title="Kosongkan narasi interpretasi?"
+          message={`Deskripsi dan rekomendasi untuk ${resetting.domain} (${resetting.label_kondisi}) akan dikosongkan. Hasil skrining yang sudah tersimpan tidak berubah.`}
+          confirmLabel="Kosongkan"
+          onCancel={() => setResetting(null)}
+          onConfirm={() => {
+            const r = resetting;
+            setResetting(null);
+            void onReset(r.id);
           }}
         />
       )}
