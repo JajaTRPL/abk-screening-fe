@@ -3,6 +3,7 @@
  * Semua data milik sekolah pada token; id sekolah tidak pernah dikirim dari sini.
  */
 import { api, type Pagination } from "./api";
+import type { MetodeSkoring } from "./testsApi";
 
 // ---------------------------------------------------------------- Cakupan akses
 
@@ -134,19 +135,23 @@ export interface JawabanButir {
   nomor_urut: number;
   pertanyaan: string;
   jawaban: string;
-  skor: number;
+  /** null untuk opsi tanpa skor. */
+  skor: number | null;
 }
 
 export interface HasilDetail {
   id: number;
   siswa: { id: number; nama: string; nisn: string; jenis_kelamin: JenisKelamin; kelas: { id: number; nama: string } };
   sesi: { id: number; kode: string; nama: string; status: SessionStatus; tanggal_pelaksanaan: string };
-  responden: { nama: string; nomor_hp: string; hubungan: string };
+  /** nomor_wa: nomor format internasional tanpa "+" (62…) dari backend, untuk tautan wa.me. */
+  responden: { nama: string; nomor_hp: string; nomor_wa: string; hubungan: string };
   waktu_mulai: string;
   waktu_selesai: string | null;
   selesai: boolean;
   tahap: Tahap;
   kesimpulan: string | null;
+  /** Dari backend (Fagan): true bila ada domain Level 1 terindikasi; null selama Level 1 belum dikirim. */
+  perlu_tindak_lanjut: boolean | null;
   hasil_kategori: {
     kategori_asesmen_id: number;
     nama: string;
@@ -163,6 +168,11 @@ export interface HasilDetail {
     level: number;
     total_skor: number | null;
     skor_maksimal: number;
+    /** Metode skoring Level 2 dari backend; null untuk Level 1 / backend lama. */
+    metode_skoring: MetodeSkoring | null;
+    skor_prorata: number | null;
+    rata_rata: number | null;
+    t_score: number | null;
     kategori_hasil: string | null;
     deskripsi_hasil: string | null;
     rekomendasi_hasil: string | null;
@@ -291,12 +301,68 @@ export async function akhiriSesi(token: string, id: number): Promise<Mutasi<Sesi
   return api<SesiDto>(token, `/sekolah/sesi/${id}/akhiri`, { method: "POST" });
 }
 
+/** Super Admin mengakhiri sesi aktif milik sekolah mana pun. */
+export async function akhiriSesiSuperAdmin(token: string, id: number): Promise<Mutasi<SesiDto>> {
+  return api<SesiDto>(token, `/super-admin/sesi/${id}/akhiri`, { method: "POST" });
+}
+
 export async function deleteSesi(token: string, id: number): Promise<Mutasi> {
   const { message } = await api(token, `/sekolah/sesi/${id}`, { method: "DELETE" });
   return { data: undefined, message };
 }
 
 // ---------------------------------------------------------------- Hasil & tinjauan
+
+// Respons hasil mengikuti rancangan Fagan (capstone-backend origin/dev). Data yang belum ada di rancangan
+// itu dikirim backend di kunci `tambahan`. Fungsi di bawah menyusunnya kembali ke bentuk HasilRow/HasilDetail
+// yang dipakai layar, sehingga tampilan tidak perlu berubah.
+
+interface FaganHasilItem {
+  id: number;
+  siswa: { nama: string; kelas: string };
+  status: "selesai" | "belum_selesai";
+}
+
+interface FaganHasilTambahan {
+  siswa_id?: number;
+  nisn?: string;
+  kelas_id?: number;
+  selesai?: boolean;
+  level1_selesai?: boolean;
+  tahap?: Tahap;
+  nama_responden?: string;
+  hubungan_responden?: string;
+  waktu_mulai?: string;
+  waktu_selesai?: string | null;
+  jumlah_domain_terindikasi?: number;
+  domain_terindikasi?: string[];
+  tinjauan?: TinjauanStatus;
+}
+
+interface FaganDaftarHasil {
+  sesi: { id: number; nama: string; kode: string; status: SessionStatus; jumlah_peserta: number };
+  items: FaganHasilItem[];
+  tambahan?: Record<string, FaganHasilTambahan>;
+}
+
+function dariFaganRow(it: FaganHasilItem, x: FaganHasilTambahan = {}): HasilRow {
+  const selesai = x.selesai ?? it.status === "selesai";
+  return {
+    id: it.id,
+    siswa: { id: x.siswa_id ?? 0, nama: it.siswa.nama, nisn: x.nisn ?? "", kelas: { id: x.kelas_id ?? 0, nama: it.siswa.kelas } },
+    nama_responden: x.nama_responden ?? "",
+    hubungan_responden: x.hubungan_responden ?? "",
+    status: selesai ? "selesai" : "sedang_berjalan",
+    selesai,
+    level1_selesai: x.level1_selesai ?? selesai,
+    tahap: x.tahap ?? "level1",
+    waktu_mulai: x.waktu_mulai ?? "",
+    waktu_selesai: x.waktu_selesai ?? null,
+    jumlah_domain_terindikasi: x.jumlah_domain_terindikasi ?? 0,
+    domain_terindikasi: x.domain_terindikasi ?? [],
+    tinjauan: x.tinjauan ?? "belum_ditinjau",
+  };
+}
 
 export async function fetchHasilSesi(
   auth: SchoolAuth,
@@ -305,13 +371,156 @@ export async function fetchHasilSesi(
   signal?: AbortSignal,
 ): Promise<Paged<HasilRow>> {
   const { token, base } = scope(auth);
-  const { data, pagination } = await api<HasilRow[]>(token, `${base}/sesi/${sesiId}/hasil`, { query: q, signal });
-  return { items: data, pagination: pagination! };
+  // Rancangan Fagan memakai status "belum_selesai" untuk yang masih berjalan.
+  const query = { ...q, status: q.status === "sedang_berjalan" ? "belum_selesai" : q.status };
+  const { data, pagination } = await api<FaganDaftarHasil>(token, `${base}/sesi/${sesiId}/hasil`, { query, signal });
+  return { items: data.items.map((it) => dariFaganRow(it, data.tambahan?.[it.id])), pagination: pagination! };
+}
+
+interface FaganHasilDetail {
+  id: number;
+  siswa: { nama: string; nisn: string; kelas: string };
+  sesi: { id: number; nama: string; kode: string; tanggal_pelaksanaan: string };
+  responden: { nama: string; hubungan: string; nomor_hp: string; nomor_wa: string };
+  status: "selesai" | "belum_selesai";
+  waktu_mulai: string;
+  waktu_selesai: string | null;
+  kesimpulan: string | null;
+  perlu_tindak_lanjut: boolean | null;
+  hasil_kategori: {
+    kategori: { id: number; nama: string; urutan: number };
+    skor_tertinggi: number;
+    skor_tertinggi_teks: string | null;
+    ambang_batas: number;
+    terindikasi: boolean;
+    deskripsi: string | null;
+    rekomendasi: string | null;
+  }[];
+  hasil_tes: {
+    tes: { id: number; nama: string };
+    selesai: boolean;
+    metode_skoring?: MetodeSkoring | null;
+    total_skor: number | null;
+    skor_prorata?: number | null;
+    rata_rata?: number | null;
+    t_score?: number | null;
+    kategori_hasil: string | null;
+    deskripsi_hasil: string | null;
+    rekomendasi_hasil: string | null;
+  }[];
+  jawaban: { tes: { id: number; nama: string; level: number }; nomor_urut: number; teks: string; opsi: { label: string; teks: string; skor: number | null } }[];
+  tambahan?: {
+    siswa_id?: number;
+    jenis_kelamin?: JenisKelamin;
+    kelas_id?: number;
+    sesi_status?: SessionStatus;
+    selesai?: boolean;
+    tahap?: Tahap;
+    tinjauan?: Tinjauan;
+    skor_maksimal?: Record<string, number>;
+  };
+}
+
+function dariFaganDetail(d: FaganHasilDetail): HasilDetail {
+  const x = d.tambahan ?? {};
+  const selesai = x.selesai ?? d.status === "selesai";
+  const jawabanTes = (tesId: number): JawabanButir[] =>
+    d.jawaban
+      .filter((j) => j.tes.id === tesId)
+      .map((j) => ({
+        pertanyaan_id: tesId * 10000 + j.nomor_urut,
+        kategori_asesmen_id: 0,
+        nomor_urut: j.nomor_urut,
+        pertanyaan: j.teks,
+        jawaban: j.opsi.teks,
+        skor: j.opsi.skor,
+      }));
+
+  // Level 1 tidak dikirim di hasil_tes rancangan Fagan; teks "Skor Domain Tertinggi" sudah dihitung backend
+  // (skor_tertinggi_teks). Disusun sebagai satu jawaban per domain agar layar tetap menampilkan teksnya.
+  const level1: HasilDetail["hasil_tes"] = d.hasil_kategori.length
+    ? [
+        {
+          tes_skrining_id: 0,
+          nama: "Skrining Awal",
+          level: 1,
+          total_skor: null,
+          skor_maksimal: 0,
+          metode_skoring: null,
+          skor_prorata: null,
+          rata_rata: null,
+          t_score: null,
+          kategori_hasil: null,
+          deskripsi_hasil: null,
+          rekomendasi_hasil: null,
+          selesai: true,
+          jawaban: d.hasil_kategori
+            .filter((k) => k.skor_tertinggi_teks !== null)
+            .map((k) => ({
+              pertanyaan_id: -k.kategori.id,
+              kategori_asesmen_id: k.kategori.id,
+              nomor_urut: k.kategori.urutan,
+              pertanyaan: k.kategori.nama,
+              jawaban: k.skor_tertinggi_teks as string,
+              skor: k.skor_tertinggi,
+            })),
+        },
+      ]
+    : [];
+
+  return {
+    id: d.id,
+    siswa: {
+      id: x.siswa_id ?? 0,
+      nama: d.siswa.nama,
+      nisn: d.siswa.nisn,
+      jenis_kelamin: x.jenis_kelamin ?? "L",
+      kelas: { id: x.kelas_id ?? 0, nama: d.siswa.kelas },
+    },
+    sesi: { ...d.sesi, status: x.sesi_status ?? "aktif" },
+    responden: { nama: d.responden.nama, nomor_hp: d.responden.nomor_hp, nomor_wa: d.responden.nomor_wa ?? "", hubungan: d.responden.hubungan },
+    waktu_mulai: d.waktu_mulai,
+    waktu_selesai: d.waktu_selesai,
+    selesai,
+    tahap: x.tahap ?? (d.hasil_tes.length > 0 ? "level2" : "level1"),
+    kesimpulan: d.kesimpulan,
+    perlu_tindak_lanjut: d.perlu_tindak_lanjut ?? null,
+    hasil_kategori: d.hasil_kategori.map((k) => ({
+      kategori_asesmen_id: k.kategori.id,
+      nama: k.kategori.nama,
+      urutan: k.kategori.urutan,
+      skor_tertinggi: k.skor_tertinggi,
+      ambang_batas: k.ambang_batas,
+      terindikasi: k.terindikasi,
+      deskripsi: k.deskripsi,
+      rekomendasi: k.rekomendasi,
+    })),
+    hasil_tes: [
+      ...level1,
+      ...d.hasil_tes.map((t) => ({
+        tes_skrining_id: t.tes.id,
+        nama: t.tes.nama,
+        level: 2,
+        total_skor: t.total_skor,
+        skor_maksimal: x.skor_maksimal?.[t.tes.id] ?? 0,
+        metode_skoring: t.metode_skoring ?? null,
+        skor_prorata: t.skor_prorata ?? null,
+        rata_rata: t.rata_rata ?? null,
+        t_score: t.t_score ?? null,
+        kategori_hasil: t.kategori_hasil,
+        deskripsi_hasil: t.deskripsi_hasil,
+        rekomendasi_hasil: t.rekomendasi_hasil,
+        selesai: t.selesai,
+        jawaban: jawabanTes(t.tes.id),
+      })),
+    ],
+    tinjauan: x.tinjauan ?? { status: "belum_ditinjau", catatan: null, updated_at: null },
+  };
 }
 
 export async function fetchHasil(auth: SchoolAuth, id: number, signal?: AbortSignal) {
   const { token, base } = scope(auth);
-  return (await api<HasilDetail>(token, `${base}/hasil/${id}`, { signal })).data;
+  return dariFaganDetail((await api<FaganHasilDetail>(token, `${base}/hasil/${id}`, { signal })).data);
 }
 
 export async function saveTinjauan(

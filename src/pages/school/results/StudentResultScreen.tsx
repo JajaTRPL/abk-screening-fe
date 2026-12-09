@@ -44,9 +44,31 @@ function labelSkorTertinggi(level1: HasilTes | undefined) {
   const map = new Map<number, { skor: number; jawaban: string }>();
   for (const j of level1?.jawaban ?? []) {
     const cur = map.get(j.kategori_asesmen_id);
-    if (!cur || j.skor > cur.skor) map.set(j.kategori_asesmen_id, { skor: j.skor, jawaban: j.jawaban });
+    const skor = j.skor ?? 0;
+    if (!cur || skor > cur.skor) map.set(j.kategori_asesmen_id, { skor, jawaban: j.jawaban });
   }
   return map;
+}
+
+/** Baris ringkasan skor instrumen Level 2 sesuai metode skoring dari backend. */
+function ringkasanSkor(tes: HasilTes): [string, string | number][] {
+  if (!tes.selesai) return [["Total Skor Mentah", "Belum diisi"]];
+  const angka = (n: number | null, digit = 0) => (n === null ? "–" : digit ? n.toFixed(digit) : n);
+  const kategori: [string, string | number] = ["Kategori Hasil", tes.kategori_hasil ?? "–"];
+  switch (tes.metode_skoring) {
+    case "rata_rata":
+      return [["Total Skor Mentah", angka(tes.total_skor)], ["Rata-Rata", angka(tes.rata_rata, 2)], kategori];
+    case "prorata":
+      return [["Total Skor Mentah", angka(tes.total_skor)], ["Skor Prorata", angka(tes.skor_prorata)], kategori];
+    case "t_score":
+      return [["Raw Score", angka(tes.total_skor)], ["T-Score", angka(tes.t_score, 1)], kategori];
+    case "per_item":
+      return [["Metode Penilaian", "Dinilai per item (tanpa kategori instrumen)"]];
+    default: {
+      const total = tes.skor_maksimal ? `${angka(tes.total_skor)}/${tes.skor_maksimal}` : angka(tes.total_skor);
+      return [["Total Skor Mentah", total], kategori];
+    }
+  }
 }
 
 export default function StudentResultScreen({ token, hasilId, onBackToList, onBack, breadcrumb, compact }: Props) {
@@ -64,7 +86,8 @@ export default function StudentResultScreen({ token, hasilId, onBackToList, onBa
   const level1Done = h.hasil_kategori.length > 0;
   const skorLabel = labelSkorTertinggi(level1);
   const terindikasi = h.hasil_kategori.filter((k) => k.terindikasi);
-  const perluTindakLanjut = terindikasi.length > 0;
+  // Ditentukan backend (perlu_tindak_lanjut); hitung dari domain terindikasi hanya bila backend tidak mengirimnya.
+  const perluTindakLanjut = h.perlu_tindak_lanjut ?? terindikasi.length > 0;
 
   const arti = [
     ...terindikasi.map((k) => k.deskripsi && `${k.nama}: ${k.deskripsi}`),
@@ -132,9 +155,8 @@ export default function StudentResultScreen({ token, hasilId, onBackToList, onBa
           [],
           [t.nama],
           ["No", "Pertanyaan", "Jawaban", "Skor"],
-          ...(t.jawaban ?? []).map((j) => [j.nomor_urut, j.pertanyaan, j.jawaban, j.skor]),
-          ["", "Total Skor Mentah", "", t.selesai ? `${t.total_skor}/${t.skor_maksimal}` : "Belum diisi"],
-          ["", "Kategori Hasil", "", t.kategori_hasil ?? ""],
+          ...(t.jawaban ?? []).map((j) => [j.nomor_urut, j.pertanyaan, j.jawaban, j.skor ?? ""]),
+          ...ringkasanSkor(t).map(([label, nilai]) => ["", label, "", nilai]),
         ]),
       [],
       ["Tinjauan", TINJAUAN_LABEL[d.tinjauan.status], d.tinjauan.catatan ?? ""],
@@ -305,11 +327,7 @@ function Section({ title, subtitle, children }: { title: string; subtitle: strin
 
 function Level2Section({ tes }: { tes: HasilTes }) {
   const jawaban = tes.jawaban ?? [];
-  const ringkasan: [string, React.ReactNode][] = [
-    ["Total Skor Mentah", tes.selesai ? tes.total_skor : "–"],
-    ["Skor Maksimal", tes.skor_maksimal],
-    ["Kategori Hasil", tes.kategori_hasil ?? "–"],
-  ];
+  const ringkasan = ringkasanSkor(tes);
   return (
     <Section title={`Level 2: ${tes.nama}`} subtitle="Instrumen lanjutan yang diisi orang tua/wali untuk domain yang memenuhi ambang.">
       {!tes.selesai && jawaban.length === 0 ? (
@@ -331,7 +349,7 @@ function Level2Section({ tes }: { tes: HasilTes }) {
                   <td className={`${td} text-slate-500`}>{j.nomor_urut}</td>
                   <td className={`${td} font-medium text-slate-900`}>{j.pertanyaan}</td>
                   <td className={`${td} text-slate-600`}>{j.jawaban}</td>
-                  <td className={`${td} font-semibold text-slate-900`}>{j.skor}</td>
+                  <td className={`${td} font-semibold text-slate-900`}>{j.skor ?? "–"}</td>
                 </tr>
               ))}
             </tbody>
@@ -354,7 +372,9 @@ function Level2Section({ tes }: { tes: HasilTes }) {
 
 function ResponderCard({ hasil }: { hasil: HasilDetail }) {
   const [copied, setCopied] = useState(false);
-  const { nama, hubungan, nomor_hp } = hasil.responden;
+  const { nama, hubungan, nomor_hp, nomor_wa } = hasil.responden;
+  // Nomor WA dari backend (Fagan); cadangan bila kosong: ubah awalan 0 menjadi 62.
+  const wa = nomor_wa || nomor_hp.replace(/\D/g, "").replace(/^0/, "62");
 
   async function copy() {
     try {
@@ -383,7 +403,19 @@ function ResponderCard({ hasil }: { hasil: HasilDetail }) {
         <div>
           <dt className="text-xs text-slate-400">No. Telepon/WhatsApp</dt>
           <dd className="mt-0.5 flex items-center gap-1.5 text-sm font-semibold text-slate-900">
-            {nomor_hp}
+            {wa ? (
+              <a
+                href={`https://wa.me/${wa}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Buka chat WhatsApp"
+                className="text-[#3159DB] hover:underline"
+              >
+                {nomor_hp}
+              </a>
+            ) : (
+              nomor_hp
+            )}
             <button onClick={copy} aria-label="Salin nomor" title={copied ? "Tersalin!" : "Salin nomor"} className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
               <CopyIcon className="h-3.5 w-3.5" />
             </button>

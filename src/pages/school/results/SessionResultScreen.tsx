@@ -4,13 +4,25 @@ import InfoStrip from "../../../components/school/InfoStrip";
 import DataTable, { LinkButton, SortHeader, type Column } from "../../../components/ui/DataTable";
 import ErrorBanner from "../../../components/ui/ErrorBanner";
 import { Card } from "../../../components/ui/Form";
+import { ConfirmDialog } from "../../../components/ui/Modal";
 import { ChevronDownIcon, SearchIcon } from "../../../components/ui/Icons";
 import PageHeader from "../../../components/ui/PageHeader";
 import Pagination from "../../../components/ui/Pagination";
 import { errorMessage } from "../../../lib/api";
+import { notifyCorner as toast } from "../../../lib/notify";
 import { HASIL_HEADER, downloadRows, fetchAllHasil, hasilLine } from "../../../lib/exportCsv";
 import { formatTanggalPanjang, tanggalSesi } from "../../../lib/school";
-import { TAHAP_LABEL, fetchHasilSesi, fetchKelas, fetchSesi, type HasilRow, type SchoolAuth, type Tahap } from "../../../lib/schoolApi";
+import {
+  TAHAP_LABEL,
+  akhiriSesiSuperAdmin,
+  fetchHasilSesi,
+  fetchKelas,
+  fetchSesi,
+  isReadOnly,
+  type HasilRow,
+  type SchoolAuth,
+  type Tahap,
+} from "../../../lib/schoolApi";
 import { serverPager } from "../../../lib/serverPager";
 import { useApi } from "../../../lib/useApi";
 
@@ -54,6 +66,8 @@ export default function SessionResultScreen({ token, sessionId, onBack, onViewSt
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const [desc, setDesc] = useState(false);
+  const [confirmEnd, setConfirmEnd] = useState(false);
+  const [ending, setEnding] = useState(false);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -118,6 +132,23 @@ export default function SessionResultScreen({ token, sessionId, onBack, onViewSt
       setExportError(errorMessage(err));
     } finally {
       setExporting(false);
+    }
+  }
+
+  // Super Admin (cakupan baca-saja) tetap boleh mengakhiri sesi aktif sekolah mana pun.
+  const bisaAkhiri = typeof token !== "string" && isReadOnly(token) && sesi.status === "aktif";
+
+  async function akhiri() {
+    if (typeof token === "string") return;
+    setEnding(true);
+    try {
+      const res = await akhiriSesiSuperAdmin(token.token, sessionId);
+      toast.success(res.message || "Sesi skrining berhasil diakhiri");
+      sesiReq.reload();
+    } catch (err) {
+      toast.error("Sesi skrining gagal diakhiri", errorMessage(err));
+    } finally {
+      setEnding(false);
     }
   }
 
@@ -194,8 +225,41 @@ export default function SessionResultScreen({ token, sessionId, onBack, onViewSt
         }
         title="Hasil Sesi Skrining"
         subtitle="Laporan detail performa & indikasi awal siswa hasil skrining."
-        action={<ExportButton busy={exporting && selected.size === 0} onClick={() => exportCsv(sesi.kode)} />}
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            {bisaAkhiri && (
+              <button
+                onClick={() => setConfirmEnd(true)}
+                disabled={ending}
+                className="rounded-lg border border-red-200 bg-white px-4 py-2 text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-60"
+              >
+                {ending ? "Mengakhiri..." : "Akhiri Sesi"}
+              </button>
+            )}
+            <ExportButton busy={exporting && selected.size === 0} onClick={() => exportCsv(sesi.kode)} />
+          </div>
+        }
       />
+
+      {confirmEnd && (
+        <ConfirmDialog
+          title="Akhiri sesi skrining?"
+          message={`${
+            sesi.jumlah_belum_selesai > 0
+              ? `${sesi.jumlah_belum_selesai} peserta belum menyelesaikan skrining. Mereka tetap dapat melanjutkan pengerjaan, tetapi orang tua/wali baru tidak dapat bergabung setelah sesi diakhiri.`
+              : "Orang tua/wali baru tidak dapat bergabung setelah sesi diakhiri."
+          }
+
+Sesi ${sesi.kode} milik sekolah ini akan diakhiri dan tidak dapat dibuka kembali.`}
+          confirmLabel="Tetap Akhiri Sesi"
+          cancelLabel="Kembali"
+          onCancel={() => setConfirmEnd(false)}
+          onConfirm={() => {
+            setConfirmEnd(false);
+            void akhiri();
+          }}
+        />
+      )}
 
       {exportError && <ErrorBanner message={exportError} className="mt-4" />}
 
