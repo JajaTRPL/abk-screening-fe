@@ -333,7 +333,7 @@ export default function StudentApp({ onExit }: { onExit: () => void }) {
         </span>
         {hanyaAwal ? (
           <>
-            <h1 className="mt-5 text-xl font-bold text-slate-900">Skrining Awal Selesai</h1>
+            <h1 className="mt-5 text-2xl font-bold leading-snug text-slate-900 sm:text-xl">Skrining Awal Selesai</h1>
             <p className="mt-2 text-sm text-slate-500">Terima kasih telah mengisi instrumen skrining untuk {anak?.nama ?? "anak Anda"}.</p>
             <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5 text-left">
               <p className="text-xs font-semibold text-slate-900">Tidak Ada Instrumen Lanjutan</p>
@@ -344,7 +344,7 @@ export default function StudentApp({ onExit }: { onExit: () => void }) {
           </>
         ) : (
           <>
-            <h1 className="mt-5 text-xl font-bold text-slate-900">Skrining Lanjutan Selesai</h1>
+            <h1 className="mt-5 text-2xl font-bold leading-snug text-slate-900 sm:text-xl">Skrining Lanjutan Selesai</h1>
             <p className="mt-2 text-sm leading-relaxed text-slate-500">
               Terima kasih telah menyelesaikan pengisian skrining untuk {anak?.nama ?? "anak Anda"}. Jawaban Anda telah berhasil
               dikirim dan tersimpan. Anda dapat menutup halaman ini.
