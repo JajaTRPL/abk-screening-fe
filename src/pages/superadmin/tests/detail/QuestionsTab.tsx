@@ -94,11 +94,6 @@ export default function QuestionsTab({ token, test, onChanged }: TabProps) {
         <span className="line-clamp-2 font-normal text-slate-600 lg:line-clamp-1 lg:max-w-md" title={q.teks}>
           <span className="font-semibold text-slate-900 lg:hidden">{q.nomor_urut}. </span>
           {q.teks}
-          {q.kondisi_pemicu != null && (
-            <span className="ml-2 rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-700">
-              Bercabang
-            </span>
-          )}
         </span>
       ),
     },

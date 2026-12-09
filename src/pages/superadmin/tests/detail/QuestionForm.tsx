@@ -4,10 +4,8 @@ import { Card, Field, FormActions, Toggle, inputClass } from "../../../../compon
 import { ChevronDownIcon, PlusIcon, TrashIcon } from "../../../../components/ui/Icons";
 import { errorMessage } from "../../../../lib/api";
 import { notifyCorner as toast } from "../../../../lib/notify";
-import { useApi } from "../../../../lib/useApi";
 import {
   createQuestion,
-  fetchKandidatPemicu,
   updateQuestion,
   type AnswerType,
   type Kategori,
@@ -132,19 +130,8 @@ export default function QuestionForm({ token, test, question, domains, onCancel,
   // Level 2: pilihan jawaban mengikuti format sampai admin mengubahnya sendiri.
   const [opsiEdited, setOpsiEdited] = useState(!isNew);
   const [aktif, setAktif] = useState(question?.aktif ?? true);
-  // Percabangan: pertanyaan ini hanya ditanyakan bila pertanyaan pemicu dijawab dengan opsi tertentu.
+  // Percabangan per pertanyaan tidak dipakai (L1→L2 cukup ambang_batas domain); kondisi lama dikirim apa adanya.
   const pemicuLama = question?.kondisi_pemicu ?? null;
-  const [bercabang, setBercabang] = useState(pemicuLama !== null);
-  const [pemicuId, setPemicuId] = useState<number | "">(pemicuLama?.pemicu_pertanyaan_id ?? "");
-  const [pemicuOpsiId, setPemicuOpsiId] = useState<number | "">(pemicuLama?.pemicu_opsi_id ?? "");
-  const kandidatReq = useApi(
-    (signal) => fetchKandidatPemicu(token, test.id, question?.id ?? null, signal),
-    [token, test.id, question?.id],
-  );
-  const kandidat = kandidatReq.data ?? [];
-  const pemicuTerpilih = kandidat.find((k) => k.id === pemicuId);
-  // Kondisi lama tanpa opsi (mis. operator skor ≥ nilai) dipertahankan selama pertanyaan pemicunya tidak diganti.
-  const pakaiKondisiLama = pemicuLama !== null && pemicuLama.pemicu_opsi_id === null && pemicuId === pemicuLama.pemicu_pertanyaan_id;
   const [touched, setTouched] = useState(false);
   const [saving, setSaving] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
@@ -172,10 +159,6 @@ export default function QuestionForm({ token, test, question, domains, onCancel,
           : opsi.some((o) => o.skor === "" || !Number.isInteger(Number(o.skor)) || Number(o.skor) < 0)
             ? "Skor jawaban berupa bilangan bulat 0 atau lebih."
             : null,
-    pemicu:
-      bercabang && (pemicuId === "" || (pemicuOpsiId === "" && !pakaiKondisiLama))
-        ? "Pilih pertanyaan pemicu dan jawaban yang memunculkan pertanyaan ini."
-        : null,
   };
   const show = (e: string | null) => (touched ? e : null);
 
@@ -214,11 +197,9 @@ export default function QuestionForm({ token, test, question, domains, onCancel,
         skor: Number(o.skor),
         urutan: i + 1,
       })),
-      kondisi_pemicu: !bercabang
-        ? null
-        : pakaiKondisiLama && pemicuOpsiId === ""
-          ? { pemicu_pertanyaan_id: pemicuLama.pemicu_pertanyaan_id, pemicu_opsi_id: null, operator: pemicuLama.operator, nilai: pemicuLama.nilai }
-          : { pemicu_pertanyaan_id: Number(pemicuId), pemicu_opsi_id: Number(pemicuOpsiId), operator: "eq", nilai: null },
+      kondisi_pemicu: pemicuLama
+        ? { pemicu_pertanyaan_id: pemicuLama.pemicu_pertanyaan_id, pemicu_opsi_id: pemicuLama.pemicu_opsi_id, operator: pemicuLama.operator, nilai: pemicuLama.nilai }
+        : null,
     };
     try {
       if (question) await updateQuestion(token, test.id, question.id, input);
@@ -453,68 +434,6 @@ export default function QuestionForm({ token, test, question, domains, onCancel,
               ))}
           </div>
         </Field>
-
-        <div className="space-y-3 rounded-lg border border-slate-200 p-3 sm:p-4">
-          <Toggle
-            checked={bercabang}
-            onChange={setBercabang}
-            label="Pertanyaan Bercabang (opsional)"
-            description={
-              bercabang
-                ? "Pertanyaan ini hanya ditanyakan bila pertanyaan pemicu dijawab dengan jawaban tertentu"
-                : "Pertanyaan ini selalu ditanyakan"
-            }
-          />
-          {bercabang && (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Mini id="q-pemicu" label="Pertanyaan Pemicu" required>
-                <div className="mt-1">
-                  <SelectBox
-                    id="q-pemicu"
-                    value={pemicuId}
-                    disabled={kandidatReq.loading && !kandidatReq.data}
-                    onChange={(e) => {
-                      setPemicuId(e.target.value ? Number(e.target.value) : "");
-                      setPemicuOpsiId("");
-                    }}
-                  >
-                    <option value="" disabled>
-                      {kandidatReq.loading && !kandidatReq.data ? "Memuat pertanyaan..." : "Pilih pertanyaan pemicu"}
-                    </option>
-                    {kandidat.map((k) => (
-                      <option key={k.id} value={k.id} className="text-slate-900">
-                        {k.nomor_urut}. {k.teks.length > 80 ? `${k.teks.slice(0, 80)}…` : k.teks}
-                      </option>
-                    ))}
-                  </SelectBox>
-                </div>
-              </Mini>
-              <Mini id="q-pemicu-opsi" label="Jawaban Pemicu" required>
-                <div className="mt-1">
-                  <SelectBox
-                    id="q-pemicu-opsi"
-                    value={pemicuOpsiId}
-                    disabled={!pemicuTerpilih}
-                    onChange={(e) => setPemicuOpsiId(e.target.value ? Number(e.target.value) : "")}
-                  >
-                    <option value="" disabled>
-                      {pakaiKondisiLama
-                        ? `Kondisi tersimpan: skor ${pemicuLama.operator === "gte" ? "≥" : "="} ${pemicuLama.nilai ?? "-"}`
-                        : "Pilih jawaban"}
-                    </option>
-                    {(pemicuTerpilih?.opsi_jawaban ?? []).map((o) => (
-                      <option key={o.id} value={o.id} className="text-slate-900">
-                        {o.teks}
-                      </option>
-                    ))}
-                  </SelectBox>
-                </div>
-              </Mini>
-            </div>
-          )}
-          {bercabang && kandidatReq.error && <ErrorBanner message={kandidatReq.error} onRetry={kandidatReq.reload} />}
-          {show(errors.pemicu) && <p className="text-xs text-red-600">{show(errors.pemicu)}</p>}
-        </div>
 
         <Toggle
           checked={aktif}
