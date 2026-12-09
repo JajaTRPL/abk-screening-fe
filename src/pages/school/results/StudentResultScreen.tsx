@@ -2,7 +2,7 @@ import { useState } from "react";
 import ExportButton from "../../../components/school/ExportButton";
 import ErrorBanner from "../../../components/ui/ErrorBanner";
 import { Card } from "../../../components/ui/Form";
-import { CheckCircleIcon, ChevronRightIcon, CopyIcon, InfoIcon, WarningIcon } from "../../../components/ui/Icons";
+import { CheckCircleIcon, ChevronDownIcon, ChevronRightIcon, CopyIcon, InfoIcon, WarningIcon } from "../../../components/ui/Icons";
 import { notifyCorner as toast } from "../../../lib/notify";
 import { downloadRows } from "../../../lib/exportCsv";
 import { formatTanggalPanjang, tanggalSesi } from "../../../lib/school";
@@ -83,55 +83,12 @@ export default function StudentResultScreen({ token, hasilId, onBackToList, onBa
   // Ditentukan backend (perlu_tindak_lanjut); hitung dari domain terindikasi hanya bila backend tidak mengirimnya.
   const perluTindakLanjut = h.perlu_tindak_lanjut ?? terindikasi.length > 0;
 
-  const arti = [
-    ...terindikasi.map((k) => k.deskripsi && `${k.nama}: ${k.deskripsi}`),
-    ...level2.map((t) => t.deskripsi_hasil && `${t.nama}: ${t.deskripsi_hasil}`),
-  ].filter((x): x is string => !!x);
-  const rekomendasi = [
-    ...terindikasi.map((k) => k.rekomendasi),
-    ...level2.map((t) => t.rekomendasi_hasil),
-  ].filter((x): x is string => !!x);
-
-  const artiCard = (
-    <Card className="mt-4 p-4 sm:p-5">
-      <h2 className="text-sm font-bold text-slate-900">Apa arti dari hasil ini?</h2>
-      <div className="mt-2 space-y-1.5 text-xs leading-relaxed text-slate-600">
-        <p>
-          Hasil skrining ini adalah gambaran awal berdasarkan jawaban orang tua/wali, bukan diagnosis. Domain dengan keterangan
-          "Perlu Tindak Lanjut" menunjukkan area yang sebaiknya diamati lebih lanjut di sekolah maupun di rumah.
-        </p>
-        {arti.map((a) => (
-          <p key={a}>{a}</p>
-        ))}
-      </div>
-    </Card>
-  );
-  const rekomendasiCard = (
-    <Card className="mt-4 p-4 sm:p-5">
-      <h2 className="text-sm font-bold text-slate-900">Rekomendasi Langkah Selanjutnya</h2>
-      {rekomendasi.length === 0 ? (
-        <p className="mt-2 text-xs text-slate-500">Lanjutkan pemantauan rutin perkembangan siswa di kelas.</p>
-      ) : (
-        <ol className="mt-3 space-y-2">
-          {rekomendasi.map((r, i) => (
-            <li key={r} className="flex gap-2.5 text-xs text-slate-600">
-              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-[#EAF0FE] text-[11px] font-bold text-[#3159DB]">
-                {i + 1}
-              </span>
-              <span className="pt-0.5">{r}</span>
-            </li>
-          ))}
-        </ol>
-      )}
-      <div className="mt-4 flex gap-2.5 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
-        <InfoIcon className="mt-px h-4 w-4 shrink-0 text-slate-400" />
-        <p>
-          <strong>Penting:</strong> hasil skrining ini bukan diagnosis. Domain yang memerlukan tindak lanjut perlu ditelusuri
-          lebih lanjut oleh tenaga profesional yang kompeten.
-        </p>
-      </div>
-    </Card>
-  );
+  // Teks Level 1 dari kondisi yang berlaku: domain terindikasi bila ada, selain itu kondisi "tidak terindikasi".
+  // Teks yang sama di banyak domain (kategori hasil "Umum") cukup tampil sekali.
+  const sumberL1 = terindikasi.length > 0 ? terindikasi : h.hasil_kategori;
+  const unik = (xs: (string | null)[]) => [...new Set(xs.filter((x): x is string => !!x?.trim()))];
+  const artiL1 = unik(sumberL1.map((k) => k.deskripsi));
+  const rekomendasiL1 = unik(sumberL1.map((k) => k.rekomendasi));
 
   function exportCsv(d: HasilDetail) {
     downloadRows(`hasil-${d.sesi.kode}-${d.siswa.nama.replace(/\s+/g, "-").toLowerCase()}.csv`, [
@@ -220,7 +177,11 @@ export default function StudentResultScreen({ token, hasilId, onBackToList, onBa
           Ringkasan hasil setiap tahap skrining dan area yang memerlukan perhatian lebih lanjut, sesuai dengan aturan instrumen.
         </p>
 
-        <Section title="Level 1: Skrining Awal" subtitle="Ringkasan skor tertinggi setiap domain dan keterangan apakah domain tersebut perlu ditindaklanjuti.">
+        <Accordion
+          title="Level 1: Skrining Awal"
+          subtitle="Ringkasan hasil setiap tahap skrining dan area yang memerlukan perhatian lebih lanjut, sesuai dengan aturan instrumen."
+          defaultOpen
+        >
           {!level1Done ? (
             <p className="text-sm text-slate-400">Skrining awal sedang dikerjakan. Hasil akan tampil setelah selesai.</p>
           ) : (
@@ -251,10 +212,37 @@ export default function StudentResultScreen({ token, hasilId, onBackToList, onBa
               </table>
             </div>
           )}
-        </Section>
+          {level1Done && (
+            <>
+              <InfoBlock title="Apa arti dari hasil ini?">
+                {artiL1.length > 0 ? (
+                  artiL1.map((a) => <p key={a}>{a}</p>)
+                ) : (
+                  <p>
+                    {perluTindakLanjut
+                      ? "Hasil skrining menunjukkan adanya indikator pada aspek yang telah mencapai ambang batas untuk memerlukan skrining lanjutan. Hasil ini mengindikasikan perlunya perhatian lebih lanjut terhadap kondisi anak, tetapi belum dapat digunakan untuk memastikan adanya gangguan atau kondisi tertentu."
+                      : "Hasil skrining tidak menunjukkan indikator yang mencapai ambang batas untuk memerlukan skrining lanjutan. Tetap lakukan pemantauan rutin terhadap perkembangan anak."}
+                  </p>
+                )}
+              </InfoBlock>
+              <InfoBlock title="Rekomendasi Langkah Selanjutnya">
+                {rekomendasiL1.length > 0 ? (
+                  rekomendasiL1.map((r) => <p key={r}>{r}</p>)
+                ) : (
+                  <p>
+                    {perluTindakLanjut
+                      ? "Orang tua/wali dan pihak sekolah disarankan untuk melakukan pengamatan lebih lanjut terhadap kondisi dan perilaku anak serta memberikan dukungan sesuai kebutuhannya. Pertimbangkan untuk berkonsultasi dengan psikolog atau tenaga profesional yang sesuai agar anak dapat memperoleh pemeriksaan dan pendampingan lebih lanjut."
+                      : "Lanjutkan pemantauan rutin perkembangan anak di sekolah maupun di rumah."}
+                  </p>
+                )}
+                <PentingNote />
+              </InfoBlock>
+            </>
+          )}
+        </Accordion>
 
         {level1Done && level2All.length === 0 && h.selesai && (
-          <Section
+          <Accordion
             title="Level 2: Penelusuran Lanjutan"
             subtitle="Tidak ada domain dengan instrumen Level 2 yang memenuhi ambang, sehingga siswa tidak melanjutkan ke Level 2."
           />
@@ -263,7 +251,7 @@ export default function StudentResultScreen({ token, hasilId, onBackToList, onBa
           <Level2Section key={t.tes_skrining_id} tes={t} />
         ))}
         {level2Pending.map((t) => (
-          <Section key={t.tes_skrining_id} title={`Level 2: ${t.nama}`} subtitle="Instrumen lanjutan ini sedang dikerjakan. Hasil akan tampil setelah selesai." />
+          <Accordion key={t.tes_skrining_id} title={`Level 2: ${t.nama}`} subtitle="Instrumen lanjutan ini sedang dikerjakan. Hasil akan tampil setelah selesai." />
         ))}
       </Card>
 
@@ -292,21 +280,52 @@ export default function StudentResultScreen({ token, hasilId, onBackToList, onBa
         </div>
       )}
 
-      {h.selesai && artiCard}
       <ResponderCard hasil={h} />
-
-      {h.selesai && rekomendasiCard}
     </>
   );
 }
 
-function Section({ title, subtitle, children }: { title: string; subtitle: string; children?: React.ReactNode }) {
+/** Panel per level yang bisa dibuka-tutup; tanpa isi = hanya judul & keterangan. */
+function Accordion({ title, subtitle, defaultOpen = false, children }: { title: string; subtitle: string; defaultOpen?: boolean; children?: React.ReactNode }) {
+  const [open, setOpen] = useState(defaultOpen);
+  const bisaBuka = !!children;
   return (
-    <section className="mt-4 rounded-xl border border-slate-100 bg-slate-50/60 p-3 sm:p-4">
-      <h3 className="text-xs font-bold text-slate-900">{title}</h3>
-      <p className="mt-0.5 text-xs text-slate-400">{subtitle}</p>
-      {children && <div className="mt-3">{children}</div>}
+    <section className="mt-4 rounded-xl border border-slate-200 bg-white">
+      <button
+        type="button"
+        onClick={() => bisaBuka && setOpen((v) => !v)}
+        aria-expanded={bisaBuka ? open : undefined}
+        className={`flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left ${bisaBuka ? "" : "cursor-default"}`}
+      >
+        <span className="min-w-0">
+          <span className="block text-xs font-bold text-slate-900">{title}</span>
+          <span className="mt-0.5 block text-xs text-slate-400">{subtitle}</span>
+        </span>
+        {bisaBuka && <ChevronDownIcon className={`h-4 w-4 shrink-0 text-slate-600 transition ${open ? "rotate-180" : ""}`} />}
+      </button>
+      {bisaBuka && open && <div className="px-4 pb-4">{children}</div>}
     </section>
+  );
+}
+
+function InfoBlock({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="mt-4 rounded-xl border border-slate-200 p-4">
+      <h4 className="text-sm font-bold text-slate-900">{title}</h4>
+      <div className="mt-2 space-y-1.5 text-xs leading-relaxed text-slate-600">{children}</div>
+    </div>
+  );
+}
+
+function PentingNote() {
+  return (
+    <div className="mt-3 flex gap-2.5 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
+      <InfoIcon className="mt-px h-4 w-4 shrink-0 text-slate-500" />
+      <p>
+        <strong>Penting:</strong> Hasil skrining murni ini bersifat preventif dan edukatif. Diagnosis formal medis atau psikologis hanya sah apabila
+        diterbitkan oleh dokter spesialis anak, psikolog klinis, atau lembaga medis berwenang.
+      </p>
+    </div>
   );
 }
 
@@ -314,7 +333,7 @@ function Level2Section({ tes }: { tes: HasilTes }) {
   const jawaban = tes.jawaban ?? [];
   const ringkasan = ringkasanSkor(tes);
   return (
-    <Section title={`Level 2: ${tes.nama}`} subtitle="Instrumen lanjutan yang diisi orang tua/wali untuk domain yang memenuhi ambang.">
+    <Accordion title={`Level 2: ${tes.nama}`} subtitle="Instrumen lanjutan yang diisi orang tua/wali untuk domain yang memenuhi ambang.">
       {!tes.selesai && jawaban.length === 0 ? (
         <p className="text-sm text-slate-400">Belum diisi.</p>
       ) : (
@@ -351,7 +370,17 @@ function Level2Section({ tes }: { tes: HasilTes }) {
           </table>
         </div>
       )}
-    </Section>
+      {tes.selesai && tes.deskripsi_hasil && (
+        <InfoBlock title="Apa arti dari hasil ini?">
+          <p>{tes.deskripsi_hasil}</p>
+        </InfoBlock>
+      )}
+      {tes.selesai && tes.rekomendasi_hasil && (
+        <InfoBlock title="Rekomendasi Langkah Selanjutnya">
+          <p>{tes.rekomendasi_hasil}</p>
+        </InfoBlock>
+      )}
+    </Accordion>
   );
 }
 
