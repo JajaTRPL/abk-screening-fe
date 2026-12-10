@@ -74,7 +74,18 @@ function buildCompactNode(tone: Tone, title: string, detail?: string) {
   return root;
 }
 
+/** Pesan yang sama dalam jeda singkat (mis. effect yang terpanggil dua kali di StrictMode) hanya ditampilkan sekali. */
+const DEDUP_MS = 1000;
+const terakhir = new Map<string, number>();
+function duplikat(key: string) {
+  const now = Date.now();
+  const prev = terakhir.get(key);
+  terakhir.set(key, now);
+  return prev !== undefined && now - prev < DEDUP_MS;
+}
+
 function show(tone: Tone, title: string, detail?: string) {
+  if (duplikat(`c|${tone}|${title}|${detail ?? ""}`)) return;
   Toastify({
     node: buildNode(tone, title, detail),
     duration: DURATION,
@@ -88,6 +99,7 @@ function show(tone: Tone, title: string, detail?: string) {
 }
 
 function showCorner(tone: Tone, title: string, detail?: string) {
+  if (duplikat(`r|${tone}|${title}|${detail ?? ""}`)) return;
   Toastify({
     node: buildCompactNode(tone, title, detail),
     duration: DURATION,
