@@ -3,6 +3,13 @@
 export interface SchoolAccount {
   id: number;
   nama: string;
+  npsn: string;
+  /** Alamat gabungan (lihat lib/wilayah.ts). */
+  alamat: string | null;
+  /** Kolom wilayah terpisah (backend Farhan); null untuk data lama. */
+  provinsi: string | null;
+  kabupatenKota: string | null;
+  kecamatan: string | null;
   email: string;
   aktif: boolean;
   totalSesi: number;

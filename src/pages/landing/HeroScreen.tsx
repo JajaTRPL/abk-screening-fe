@@ -37,19 +37,19 @@ const INFO: Point[] = [
 const ALUR: Point[] = [
   {
     judul: "Gabung sesi",
-    isi: "Masukkan kode sesi yang diberikan oleh pihak sekolah. Skrining hanya dapat diisi selama sesi dibuka oleh sekolah.",
+    isi: "Masukkan kode sesi dari sekolah. Skrining ini gratis dan tanpa pendaftaran, tetapi kode sesi tetap diperlukan untuk memulai.",
   },
   {
     judul: "Cari data dan persetujuan",
-    isi: "Konfirmasi informasi sekolah, pilih data anak yang terdaftar, isi data orang tua/wali, lalu baca informasi skrining sebelum memberi persetujuan.",
+    isi: "Konfirmasi informasi sekolah, pilih anak yang terdaftar, dan isi data orang tua/wali. Baca tujuan, batasan, serta penggunaan data sebelum memberi persetujuan.",
   },
   {
     judul: "Isi daftar skrining",
-    isi: "Jawab seluruh pertanyaan sesuai kondisi anak dalam periode waktu yang diminta. Setelah selesai, tinjau kembali jawaban lalu kirim.",
+    isi: "Jawab seluruh pertanyaan sesuai kondisi anak dan periode waktu instrumen. Setelah selesai, kirim jawaban agar proses dapat dilanjutkan.",
   },
   {
     judul: "Lanjutkan (bila ada penugasan)",
-    isi: "Jika hasil skrining memerlukan penelusuran lanjutan, sekolah dapat menugaskan instrumen tambahan yang perlu Anda isi.",
+    isi: "Jika sekolah menetapkan instrumen lanjutan, daftar instrumen akan muncul untuk dikerjakan. Jika tidak ada, pengisian selesai dan halaman dapat ditutup.",
   },
 ];
 
@@ -78,11 +78,14 @@ const NAV = [
   { href: "#persiapan", label: "Persiapan" },
 ];
 
+/** Tiap bagian setinggi satu layar (dikurangi header h-14) dan menjadi titik snap scroll di layar besar. */
+const SCREEN = "flex scroll-mt-14 flex-col justify-center lg:min-h-[calc(100svh-3.5rem)] lg:snap-start";
+
 export default function HeroScreen({ onStart }: Props) {
   return (
-    <div className="min-h-screen bg-paper text-ink">
+    <div className="h-svh overflow-y-auto scroll-smooth bg-paper text-ink lg:snap-y lg:snap-mandatory">
       <header className="sticky top-0 z-20 border-b font-inter border-slate-200/70 bg-paper/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
           <Logo />
           <nav className="flex items-center gap-8 text-sm">
             {NAV.map((n, i) => {
@@ -106,14 +109,14 @@ export default function HeroScreen({ onStart }: Props) {
 
       <main>
         {/* Hero */}
-        <section className="mx-auto max-w-6xl px-4 pt-12 pb-10 sm:px-6 sm:pt-16">
-          <div className="grid items-center gap-10 lg:grid-cols-2">
+        <section className={`${SCREEN} mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:py-8`}>
+          <div className="grid w-full items-center gap-10 lg:grid-cols-2">
             <div>
               <Eyebrow className="text-[#3159DB]">Gratis · Tanpa Pendaftaran</Eyebrow>
-              <h1 className="mt-5 font-lora text-5xl leading-[1.1] font-medium tracking-tight text-wordmark sm:text-7xl">
+              <h1 className="mt-5 font-lora text-5xl leading-[1.1] font-medium tracking-tight text-wordmark sm:text-6xl xl:text-7xl lg:[@media(max-height:760px)]:text-5xl">
                 Kenali Potensi Belajar Anak
               </h1>
-              <p className="mt-6 max-w-lg font-inter text-lg leading-relaxed text-[#526079]">
+              <p className="mt-5 max-w-lg font-inter text-lg lg:[@media(max-height:760px)]:mt-3 lg:[@media(max-height:760px)]:text-base leading-relaxed text-[#526079]">
                 Skrining awal kemampuan kognitif anak usia 6–12 tahun untuk mengidentifikasi area
                 perkembangan yang membutuhkan perhatian lebih lanjut.
               </p>
@@ -131,27 +134,35 @@ export default function HeroScreen({ onStart }: Props) {
                 <img
                   src={heroChild}
                   alt="Anak bermain balok warna-warni sambil memegang lampu ide"
-                  className="aspect-[4/3] w-full object-cover object-[50%_40%]"
+                  className="aspect-[4/3] w-full object-cover object-[50%_40%] lg:max-h-[46svh] lg:[@media(max-height:760px)]:max-h-[36svh]"
                 />
               </div>
             </figure>
           </div>
 
-          <div className="mt-12 flex gap-3 rounded-xl bg-[#EAF0FE] px-5 py-6 font-inter sm:px-6">
+          <div className="mt-10 flex w-full gap-3 rounded-xl bg-[#EAF0FE] px-5 py-4 font-inter sm:px-6 lg:mt-8 lg:[@media(max-height:760px)]:mt-5 lg:[@media(max-height:760px)]:py-3">
             <InfoIcon className="mt-0.5 h-5 w-5 shrink-0 text-[#3159DB]" />
-            <div>
-              <p className="text-sm font-semibold text-wordmark">Hasil skrining ini bukan diagnosis.</p>
-              <p className="mt-1 text-sm text-[#526079]">
-                Penetapan kebutuhan khusus hanya dapat dilakukan oleh psikolog atau dokter melalui
-                asesmen lengkap.
+            <div className="space-y-1 text-sm leading-relaxed text-[#526079] lg:[@media(max-height:760px)]:space-y-0.5 lg:[@media(max-height:760px)]:text-[13px] lg:[@media(max-height:760px)]:leading-snug">
+              <p className="font-semibold text-wordmark">Informasi Penting</p>
+              <p>
+                Skrining ini merupakan pemeriksaan awal untuk mengidentifikasi area perkembangan anak yang
+                mungkin membutuhkan perhatian lebih lanjut.
+              </p>
+              <p className="font-semibold text-wordmark">
+                Hasil skrining bukan diagnosis dan tidak dapat digunakan untuk menetapkan bahwa anak
+                memiliki kebutuhan khusus.
+              </p>
+              <p>
+                Penetapan diagnosis atau kebutuhan khusus hanya dapat dilakukan oleh tenaga profesional,
+                seperti psikolog atau dokter, melalui asesmen yang menyeluruh.
               </p>
             </div>
           </div>
         </section>
 
         {/* 01 — Sebelum memulai */}
-        <section id="sebelum-memulai" className="scroll-mt-16 border-t border-slate-200">
-          <div className="mx-auto grid max-w-6xl gap-10 px-4 py-16 sm:px-6 lg:grid-cols-[1fr_1.6fr]">
+        <section id="sebelum-memulai" className={`${SCREEN} border-t border-slate-200 bg-white`}>
+          <div className="mx-auto grid w-full max-w-6xl gap-10 px-4 py-12 sm:px-6 lg:grid-cols-[1fr_1.6fr] lg:[@media(max-height:760px)]:py-6">
             <div>
               <Eyebrow number="01" className="font-inter text-[#3159DB]">
                 Sebelum memulai
@@ -165,7 +176,7 @@ export default function HeroScreen({ onStart }: Props) {
             </div>
             <ol className="divide-y divide-slate-200 border-y border-slate-200 font-inter">
               {INFO.map((p, i) => (
-                <li key={p.judul} className="grid grid-cols-[3.5rem_1fr] gap-x-3 py-6">
+                <li key={p.judul} className="grid grid-cols-[3.5rem_1fr] gap-x-3 py-5 lg:[@media(max-height:760px)]:py-3">
                   <span className="font-lora text-2xl text-[#3159DB]">{String(i + 1).padStart(2, "0")}</span>
                   <div>
                     <h3 className="text-lg text-wordmark">{p.judul}</h3>
@@ -178,8 +189,8 @@ export default function HeroScreen({ onStart }: Props) {
         </section>
 
         {/* 02 — Alur skrining */}
-        <section id="alur-skrining" className="scroll-mt-16 bg-[#172D58] font-inter text-white">
-          <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
+        <section id="alur-skrining" className={`${SCREEN} bg-[#172D58] font-inter text-white`}>
+          <div className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6">
             <div className="grid gap-6 lg:grid-cols-2 lg:items-end">
               <div>
                 <Eyebrow number="02" dark>
@@ -210,8 +221,8 @@ export default function HeroScreen({ onStart }: Props) {
         </section>
 
         {/* 03 — Persiapan */}
-        <section id="persiapan" className="scroll-mt-16">
-          <div className="mx-auto grid max-w-6xl gap-10 px-4 py-16 sm:px-6 lg:grid-cols-[1fr_1.4fr]">
+        <section id="persiapan" className={`${SCREEN} justify-between`}>
+          <div className="mx-auto grid w-full max-w-6xl flex-1 content-center gap-10 px-4 py-12 sm:px-6 lg:grid-cols-[1fr_1.4fr]">
             <div>
               <Eyebrow number="03" className="font-inter text-[#3159DB]">
                 Persiapan
@@ -238,15 +249,14 @@ export default function HeroScreen({ onStart }: Props) {
               ))}
             </ul>
           </div>
+          <footer className="mx-auto w-full max-w-6xl px-4 font-inter sm:px-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 py-6 text-xs text-[#526079]">
+              <Logo />
+              <p>Skrining Online · Usia 6–12 tahun</p>
+            </div>
+          </footer>
         </section>
       </main>
-
-      <footer className="mx-auto max-w-6xl px-4 font-inter sm:px-6">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 py-6 text-xs text-[#526079]">
-          <Logo />
-          <p>Skrining Online · Usia 6–12 tahun</p>
-        </div>
-      </footer>
     </div>
   );
 }
@@ -255,7 +265,7 @@ function Logo() {
   return (
     <span className="flex items-center gap-2">
       <img src={logo} alt="" className="h-7 w-7" />
-      <span className="text-sm font-bold text-wordmark">Kenali Potensi Anak</span>
+      <span className="text-sm font-bold text-wordmark">SIPENA</span>
     </span>
   );
 }

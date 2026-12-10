@@ -97,7 +97,7 @@ export default function ChatbotPanel() {
     return (
       <button
         onClick={() => setOpen(true)}
-        className="fixed right-5 bottom-5 z-30 inline-flex items-center gap-2 rounded-full bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-lg transition hover:bg-slate-800"
+        className="fixed right-5 bottom-5 z-30 inline-flex items-center gap-2 rounded-full bg-[#0f1b3d] px-4 py-2.5 text-sm font-medium text-white shadow-lg transition hover:bg-slate-800"
       >
         <ChatIcon />
         Tanya AI Asisten
@@ -107,12 +107,12 @@ export default function ChatbotPanel() {
 
   return (
     <div className="fixed right-4 bottom-4 left-4 z-30 flex max-h-[80vh] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl sm:left-auto sm:w-96">
-      <div className="flex items-center justify-between bg-slate-900 px-4 py-3 text-white">
+      <div className="flex items-center justify-between bg-[#0f1b3d] px-4 py-3 text-white">
         <span className="flex items-center gap-2 text-sm font-semibold">
           <span className="flex h-6 w-6 items-center justify-center rounded bg-brand-500">
             <ChatIcon className="h-3.5 w-3.5" />
           </span>
-          AI Asisten Skrining
+          Asisten Skrining
         </span>
         <button
           onClick={() => setOpen(false)}

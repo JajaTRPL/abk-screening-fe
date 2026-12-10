@@ -1,10 +1,11 @@
 import { useState } from "react";
-import ErrorBanner from "../../../components/ui/ErrorBanner";
 import { FormActions } from "../../../components/ui/Form";
 import Modal from "../../../components/ui/Modal";
+import { notifyCorner as toast } from "../../../lib/notify";
 import { errorMessage } from "../../../lib/api";
 import { createTest, fetchKategori } from "../../../lib/testsApi";
 import { useApi } from "../../../lib/useApi";
+import { useBlurred } from "../../../lib/useBlurred";
 import TestInfoFields, { hasTestInfoError, type TestInfo } from "./TestInfoFields";
 
 interface Props {
@@ -18,13 +19,13 @@ export default function TestFormModal({ token, onClose, onSaved }: Props) {
   const [info, setInfo] = useState<TestInfo>({ nama: "", level: null, deskripsi: "", aktif: true, domainId: null });
   const [touched, setTouched] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [serverError, setServerError] = useState<string | null>(null);
   const { data: domains } = useApi((signal) => fetchKategori(token, signal), [token]);
+  const blurred = useBlurred();
+  const valid = !hasTestInfoError(info, true);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setTouched(true);
-    setServerError(null);
     if (hasTestInfoError(info, true) || saving) return;
     setSaving(true);
     try {
@@ -35,26 +36,26 @@ export default function TestFormModal({ token, onClose, onSaved }: Props) {
         aktif: info.aktif,
         ...(info.level === 2 ? { kategori_asesmen_id: info.domainId! } : {}),
       });
+      toast.success("Tes skrining berhasil ditambahkan");
       onSaved(created.id);
     } catch (err) {
-      setServerError(errorMessage(err));
+      toast.error("Tes skrining gagal ditambahkan. Periksa kembali data yang dimasukkan", errorMessage(err));
       setSaving(false);
     }
   }
 
   return (
     <Modal title="Tambah Tes Skrining Baru" onClose={onClose}>
-      <form onSubmit={submit} noValidate className="space-y-4">
+      <form onSubmit={submit} noValidate onBlurCapture={blurred.onBlurCapture} className="space-y-4">
         <TestInfoFields
           creating
           domains={domains ?? []}
           value={info}
           onChange={setInfo}
-          showErrors={touched}
+          showErrors={(id) => touched || blurred.seen(id)}
           statusHint="Tes dapat digunakan setelah dibuat aktif"
         />
-        {serverError && <ErrorBanner message={serverError} />}
-        <FormActions onCancel={onClose} disabled={saving} submitLabel={saving ? "Menyimpan..." : "Simpan Tes Skrining"} />
+        <FormActions onCancel={onClose} disabled={saving || !valid} submitLabel={saving ? "Menyimpan..." : "Simpan Tes Skrining"} />
       </form>
     </Modal>
   );

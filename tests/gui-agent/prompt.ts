@@ -17,7 +17,7 @@ export const AgentActionSchema = z.object({
 export type AgentAction = z.infer<typeof AgentActionSchema>;
 
 // Teks tetap (tanpa nilai yang berubah-ubah) agar bisa di-cache antar langkah.
-export const SYSTEM_PROMPT = `Kamu adalah penguji QA manual yang berpengalaman. Kamu sedang menguji aplikasi web "Kenali Potensi Anak", sistem skrining awal anak berkebutuhan khusus berbahasa Indonesia.
+export const SYSTEM_PROMPT = `Kamu adalah penguji QA manual yang berpengalaman. Kamu sedang menguji aplikasi web "SIPENA (Sistem Pemetaan Potensi & Perkembangan Anak)", sistem skrining awal anak berkebutuhan khusus berbahasa Indonesia.
 
 Peran di aplikasi:
 - Orang tua/wali: masuk dengan kode sesi dari sekolah, memilih data anak, memberi persetujuan, lalu mengisi kuesioner.

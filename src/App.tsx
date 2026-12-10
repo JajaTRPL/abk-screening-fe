@@ -1,14 +1,24 @@
 import { useEffect, useState } from "react";
 import { setUnauthorizedHandler } from "./lib/api";
 import { clearSession, fetchMe, loadSession, logout, saveSession, type Session } from "./lib/auth";
+import { notify } from "./lib/notify";
 import LoginScreen, { type DemoAccount } from "./pages/auth/LoginScreen";
 import HeroScreen from "./pages/landing/HeroScreen";
 import SchoolApp from "./pages/school/SchoolApp";
 import StudentApp from "./pages/student/StudentApp";
 import SuperAdminApp from "./pages/superadmin/SuperAdminApp";
-import AppStoreProvider from "./store/AppStoreProvider";
 
 type Stage = "hero" | "login" | "school" | "superadmin" | "student";
+
+/** Halaman publik disimpan di hash URL (#/login, #/skrining) agar tetap sama setelah reload. */
+const HASH: Partial<Record<Stage, string>> = { login: "#/login", student: "#/skrining" };
+
+function stageFromHash(): Stage {
+  // Tautan undangan sesi memakai #/skrining?kode=..., jadi bagian setelah "?" diabaikan.
+  const path = window.location.hash.split("?")[0];
+  const found = (Object.entries(HASH) as [Stage, string][]).find(([, h]) => h === path);
+  return found ? found[0] : "hero";
+}
 
 /** Akun demo dari seed backend. Password = SEED_PASSWORD di .env backend (isi VITE_DEMO_PASSWORD di .env.local). */
 const DEMO_PASSWORD = import.meta.env.VITE_DEMO_PASSWORD ?? "";
@@ -17,21 +27,17 @@ const DEMO_ACCOUNTS: DemoAccount[] = [
   { label: "Super Admin", email: "superadmin@demo.test", password: DEMO_PASSWORD },
 ];
 
+/** Menentukan bagian aplikasi yang tampil: beranda, login, sekolah, super admin, atau orang tua/wali. */
 export default function App() {
-  return (
-    <AppStoreProvider>
-      <Router />
-    </AppStoreProvider>
-  );
-}
-
-/** Menentukan bagian aplikasi yang tampil: beranda, login, sekolah, super admin, atau siswa. */
-function Router() {
-  const [stage, setStage] = useState<Stage>("hero");
+  const [stage, setStage] = useState<Stage>(stageFromHash);
   const [session, setSession] = useState<Session | null>(null);
 
   function go(next: Stage) {
     setStage(next);
+    const hash = HASH[next] ?? "";
+    if (window.location.hash.split("?")[0] !== hash) {
+      window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}${hash}`);
+    }
     window.scrollTo({ top: 0 });
   }
 
@@ -45,6 +51,7 @@ function Router() {
     if (session) void logout(session.token);
     clearSession();
     setSession(null);
+    notify.success("Berhasil keluar", "Sampai jumpa lagi!");
     go("hero");
   }
 
@@ -53,6 +60,7 @@ function Router() {
     setUnauthorizedHandler(() => {
       clearSession();
       setSession(null);
+      notify.info("Sesi berakhir", "Silakan masuk kembali untuk melanjutkan.");
       go("login");
     });
     return () => setUnauthorizedHandler(null);
@@ -61,7 +69,8 @@ function Router() {
   // Memulihkan sesi setelah refresh: token tersimpan diverifikasi ulang ke /auth/me.
   useEffect(() => {
     const saved = loadSession();
-    if (!saved) return;
+    // Halaman orang tua/wali (mis. dari tautan undangan sesi) tidak dialihkan ke dashboard walau ada akun yang masih masuk.
+    if (!saved || stageFromHash() === "student") return;
     let cancelled = false;
     fetchMe(saved.token)
       .then((s) => {
@@ -88,7 +97,7 @@ function Router() {
         />
       );
     case "school":
-      return <SchoolApp onLogout={handleLogout} />;
+      return session ? <SchoolApp session={session} onLogout={handleLogout} /> : null;
     case "superadmin":
       return session ? <SuperAdminApp session={session} onLogout={handleLogout} /> : null;
     case "student":

@@ -1,8 +1,10 @@
 import { useState } from "react";
 import ErrorBanner from "../../../../components/ui/ErrorBanner";
 import { Card, Field, FormActions, Toggle, inputClass } from "../../../../components/ui/Form";
-import { PlusIcon, TrashIcon } from "../../../../components/ui/Icons";
+import { ChevronDownIcon, PlusIcon, TrashIcon } from "../../../../components/ui/Icons";
 import { errorMessage } from "../../../../lib/api";
+import { notifyCorner as toast } from "../../../../lib/notify";
+import { useBlurred } from "../../../../lib/useBlurred";
 import {
   createQuestion,
   updateQuestion,
@@ -31,55 +33,139 @@ interface DraftOption {
   id?: number;
   label: string;
   teks: string;
+  penjelasan: string;
   skor: string;
 }
 
 const SCALE_TEXT = ["Tidak sama sekali", "Sangat ringan", "Ringan", "Sedang", "Berat"];
 
-/** Pilihan bawaan sesuai format; "Ya" dan "Tidak tahu" bernilai 2 (memenuhi ambang), sama dengan seed backend. */
+/** Pilihan bawaan sesuai format (Level 2); "Ya" dan "Tidak tahu" bernilai 2 (memenuhi ambang), sama dengan seed backend. */
 function defaultOptions(tipe: AnswerType): DraftOption[] {
   return tipe === "skala"
-    ? SCALE_TEXT.map((teks, i) => ({ label: String(i), teks, skor: String(i) }))
+    ? SCALE_TEXT.map((teks, i) => ({ label: String(i), teks, penjelasan: "", skor: String(i) }))
     : [
-        { label: "T", teks: "Tidak", skor: "0" },
-        { label: "Y", teks: "Ya", skor: "2" },
-        { label: "TT", teks: "Tidak tahu", skor: "2" },
+        { label: "T", teks: "Tidak", penjelasan: "", skor: "0" },
+        { label: "Y", teks: "Ya", penjelasan: "", skor: "2" },
+        { label: "TT", teks: "Tidak tahu", penjelasan: "", skor: "2" },
       ];
+}
+
+const emptyOption = (): DraftOption => ({ label: "", teks: "", penjelasan: "", skor: "" });
+
+/**
+ * Nilai/Kode untuk instrumen Level 1 (DSM-5-TR): kode sekaligus menentukan skor dan format jawaban.
+ * "Ya" dan "Tidak tahu" bernilai 2 agar memenuhi ambang, sama dengan seed backend.
+ */
+const KODE_LEVEL1: { kode: string; skor: number; tipe: AnswerType; keterangan: string }[] = [
+  { kode: "0", skor: 0, tipe: "skala", keterangan: "0" },
+  { kode: "1", skor: 1, tipe: "skala", keterangan: "1" },
+  { kode: "2", skor: 2, tipe: "skala", keterangan: "2" },
+  { kode: "3", skor: 3, tipe: "skala", keterangan: "3" },
+  { kode: "4", skor: 4, tipe: "skala", keterangan: "4" },
+  { kode: "Y", skor: 2, tipe: "ya_tidak", keterangan: "Ya" },
+  { kode: "T", skor: 0, tipe: "ya_tidak", keterangan: "Tidak" },
+  { kode: "TT", skor: 2, tipe: "ya_tidak", keterangan: "Tidak Tahu" },
+];
+type Kode = (typeof KODE_LEVEL1)[number];
+const skala = (from: number, to: number): Kode[] =>
+  Array.from({ length: to - from + 1 }, (_, i) => from + i).map((n) => ({ kode: String(n), skor: n, tipe: "skala", keterangan: String(n) }));
+
+/**
+ * Nilai/Kode Level 2 mengikuti domain tes (rentang skala instrumen lanjutan per domain).
+ * Kunci dicocokkan dengan nama domain (huruf kecil, mengandung kata kunci).
+ * "Tidak Tahu" pada Penggunaan Zat diberi skor 0 agar tidak menambah total skor.
+ */
+const KODE_LEVEL2: { kunci: string[]; kode: Kode[] }[] = [
+  { kunci: ["somatik"], kode: skala(0, 2) },
+  { kunci: ["tidur"], kode: skala(1, 5) },
+  { kunci: ["inatensi", "perhatian"], kode: skala(0, 3) },
+  { kunci: ["depresi"], kode: skala(1, 5) },
+  { kunci: ["marah"], kode: skala(1, 5) },
+  { kunci: ["iritabilitas"], kode: skala(0, 2) },
+  { kunci: ["mania"], kode: skala(0, 4) },
+  { kunci: ["cemas"], kode: skala(1, 5) },
+  { kunci: ["zat"], kode: [...skala(0, 4), { kode: "TT", skor: 0, tipe: "skala", keterangan: "Tidak Tahu" }] },
+];
+/** Domain di luar tabel memakai skala 0–4. */
+function kodeLevel2(namaDomain: string | undefined): Kode[] {
+  const n = (namaDomain ?? "").toLowerCase();
+  return KODE_LEVEL2.find((d) => d.kunci.some((k) => n.includes(k)))?.kode ?? skala(0, 4);
 }
 
 const fromDto = (q: QuestionDto): DraftOption[] =>
   [...q.opsi_jawaban]
     .sort((a, b) => a.urutan - b.urutan)
-    .map((o) => ({ id: o.id, label: o.label, teks: o.teks, skor: String(o.skor) }));
+    .map((o) => ({ id: o.id, label: o.label, teks: o.teks, penjelasan: o.penjelasan ?? "", skor: o.skor === null ? "" : String(o.skor) }));
+
+/** Select dengan panah kustom; teks abu-abu selama belum ada pilihan. */
+function SelectBox({ value, className = "", children, ...props }: React.SelectHTMLAttributes<HTMLSelectElement>) {
+  return (
+    <div className="relative">
+      <select
+        value={value}
+        {...props}
+        className={`${inputClass.replace("text-slate-900", value === "" ? "text-slate-400" : "text-slate-900")} appearance-none pr-10 ${className}`}
+      >
+        {children}
+      </select>
+      <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-slate-500" />
+    </div>
+  );
+}
 
 export default function QuestionForm({ token, test, question, domains, onCancel, onSaved }: Props) {
   const isNew = question === null;
   const level1 = test.level === 1;
+  /** Tampilan baru (Label/Penjelasan/Nilai-Kode) hanya untuk menambah pertanyaan; edit tetap tampilan lama. */
+  const simple = isNew;
+  const kodeList = level1 ? KODE_LEVEL1 : kodeLevel2(test.domain?.nama);
+  const kodeInfo = (kode: string) => kodeList.find((k) => k.kode === kode);
 
   const [domainId, setDomainId] = useState<number | "">(question?.kategori?.id ?? "");
   const [tipe, setTipe] = useState<AnswerType>(question?.tipe_jawaban ?? "skala");
   const [pengantar, setPengantar] = useState(question?.kalimat_pengantar ?? "");
   const [teks, setTeks] = useState(question?.teks ?? "");
-  const [opsi, setOpsi] = useState<DraftOption[]>(() => (question ? fromDto(question) : defaultOptions("skala")));
-  // Pilihan jawaban mengikuti format sampai admin mengubahnya sendiri.
+  const [opsi, setOpsi] = useState<DraftOption[]>(() =>
+    question ? fromDto(question) : simple ? [emptyOption(), emptyOption()] : defaultOptions("skala"),
+  );
+  // Level 2: pilihan jawaban mengikuti format sampai admin mengubahnya sendiri.
   const [opsiEdited, setOpsiEdited] = useState(!isNew);
   const [aktif, setAktif] = useState(question?.aktif ?? true);
+  // Percabangan per pertanyaan tidak dipakai (L1→L2 cukup ambang_batas domain); kondisi lama dikirim apa adanya.
+  const pemicuLama = question?.kondisi_pemicu ?? null;
   const [touched, setTouched] = useState(false);
   const [saving, setSaving] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
 
+  // Tampilan baru: format jawaban mengikuti kode yang dipilih (0–4 = skala, Y/T/TT = ya/tidak).
+  const tipeKode = new Set(opsi.map((o) => kodeInfo(o.label)?.tipe).filter(Boolean));
+  const tipeFinal: AnswerType = simple ? (tipeKode.has("ya_tidak") ? "ya_tidak" : "skala") : tipe;
+  const labels = opsi.map((o) => o.label.trim()).filter(Boolean);
+
   const errors = {
     domain: level1 && domainId === "" ? "Pilih nama domain." : null,
     teks: teks.trim().length < 3 ? "Pertanyaan minimal 3 karakter." : null,
-    opsi: opsi.some((o) => !o.label.trim() || !o.teks.trim())
-      ? "Kode dan teks semua pilihan jawaban wajib diisi."
-      : opsi.some((o) => o.label.trim().length > 10)
-        ? "Kode jawaban maksimal 10 karakter."
-        : opsi.some((o) => o.skor === "" || !Number.isInteger(Number(o.skor)) || Number(o.skor) < 0)
-          ? "Skor jawaban berupa bilangan bulat 0 atau lebih."
-          : null,
+    opsi: simple
+      ? opsi.some((o) => !o.teks.trim() || !o.label)
+        ? "Label jawaban dan nilai/kode semua pilihan wajib diisi."
+        : new Set(labels).size !== labels.length
+          ? "Setiap pilihan harus memakai nilai/kode yang berbeda."
+          : tipeKode.size > 1
+            ? "Jangan campur nilai skala (0–4) dengan kode Ya/Tidak dalam satu pertanyaan."
+            : null
+      : opsi.some((o) => !o.label.trim() || !o.teks.trim())
+        ? "Kode dan teks semua pilihan jawaban wajib diisi."
+        : opsi.some((o) => o.label.trim().length > 10)
+          ? "Kode jawaban maksimal 10 karakter."
+          : opsi.some((o) => o.skor === "" || !Number.isInteger(Number(o.skor)) || Number(o.skor) < 0)
+            ? "Skor jawaban berupa bilangan bulat 0 atau lebih."
+            : null,
   };
-  const show = (e: string | null) => (touched ? e : null);
+  const blurred = useBlurred();
+  const [opsiDilihat, setOpsiDilihat] = useState(false);
+  const valid = !Object.values(errors).some(Boolean);
+  /** Error tampil setelah submit atau setelah isian (id) ditinggalkan; "opsi" = salah satu isian pilihan jawaban. */
+  const show = (e: string | null, id: string) => (touched || (id === "opsi" ? opsiDilihat : blurred.seen(id)) ? e : null);
 
   function chooseType(t: AnswerType) {
     setTipe(t);
@@ -91,6 +177,11 @@ export default function QuestionForm({ token, test, question, domains, onCancel,
     setOpsi((arr) => arr.map((o, j) => (j === i ? { ...o, ...patch } : o)));
   }
 
+  function removeOption(i: number) {
+    setOpsiEdited(true);
+    setOpsi((arr) => arr.filter((_, j) => j !== i));
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setTouched(true);
@@ -100,26 +191,50 @@ export default function QuestionForm({ token, test, question, domains, onCancel,
     const input: QuestionInput = {
       teks: teks.trim(),
       kalimat_pengantar: pengantar.trim() || null,
-      tipe_jawaban: tipe,
+      tipe_jawaban: tipeFinal,
       aktif,
       ...(level1 ? { kategori_asesmen_id: Number(domainId) } : {}),
       opsi_jawaban: opsi.map((o, i) => ({
         ...(o.id ? { id: o.id } : {}),
         label: o.label.trim(),
         teks: o.teks.trim(),
+        penjelasan: o.penjelasan.trim() || null,
         skor: Number(o.skor),
         urutan: i + 1,
       })),
+      kondisi_pemicu: pemicuLama
+        ? { pemicu_pertanyaan_id: pemicuLama.pemicu_pertanyaan_id, pemicu_opsi_id: pemicuLama.pemicu_opsi_id, operator: pemicuLama.operator, nilai: pemicuLama.nilai }
+        : null,
     };
     try {
       if (question) await updateQuestion(token, test.id, question.id, input);
       else await createQuestion(token, test.id, input);
+      toast.success(isNew ? "Pertanyaan berhasil ditambahkan" : "Perubahan pertanyaan berhasil disimpan");
       onSaved();
     } catch (err) {
       setServerError(errorMessage(err));
+      toast.error(
+        isNew
+          ? "Pertanyaan gagal ditambahkan. Periksa kembali data yang dimasukkan"
+          : "Perubahan pertanyaan gagal disimpan. Periksa kembali data yang dimasukkan",
+        errorMessage(err),
+      );
       setSaving(false);
     }
   }
+
+  const trashButton = (i: number) => (
+    <button
+      type="button"
+      onClick={() => removeOption(i)}
+      disabled={opsi.length <= MIN_OPTIONS}
+      aria-label={`Hapus pilihan ${i + 1}`}
+      title={opsi.length <= MIN_OPTIONS ? `Minimal ${MIN_OPTIONS} pilihan jawaban` : `Hapus pilihan ${i + 1}`}
+      className="rounded p-1.5 text-slate-400 transition hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent"
+    >
+      <TrashIcon />
+    </button>
+  );
 
   return (
     <Card className="p-5 sm:p-6">
@@ -130,15 +245,18 @@ export default function QuestionForm({ token, test, question, domains, onCancel,
         </p>
       )}
 
-      <form onSubmit={submit} noValidate className="mt-5 space-y-5">
+      <form
+        onSubmit={submit}
+        noValidate
+        onBlurCapture={(e) => {
+          blurred.onBlurCapture(e);
+          if ((e.target as HTMLElement).id.startsWith("opsi-")) setOpsiDilihat(true);
+        }}
+        className="mt-5 space-y-5"
+      >
         {level1 ? (
-          <Field label="Nama Domain" htmlFor="q-domain" required error={show(errors.domain)}>
-            <select
-              id="q-domain"
-              value={domainId}
-              onChange={(e) => setDomainId(e.target.value ? Number(e.target.value) : "")}
-              className={`${inputClass} ${domainId === "" ? "text-slate-400" : ""}`}
-            >
+          <Field label="Nama Domain" htmlFor="q-domain" required error={show(errors.domain, "q-domain")}>
+            <SelectBox id="q-domain" value={domainId} onChange={(e) => setDomainId(e.target.value ? Number(e.target.value) : "")}>
               <option value="" disabled>
                 Pilih nama domain
               </option>
@@ -147,7 +265,16 @@ export default function QuestionForm({ token, test, question, domains, onCancel,
                   {d.nama}
                 </option>
               ))}
-            </select>
+            </SelectBox>
+          </Field>
+        ) : simple ? (
+          <Field label="Nama Domain" htmlFor="q-domain" required>
+            <input
+              id="q-domain"
+              value={test.domain?.nama ?? "-"}
+              disabled
+              className={`${inputClass.replace("bg-white", "bg-slate-100").replace("text-slate-900", "text-slate-700")} cursor-not-allowed`}
+            />
           </Field>
         ) : (
           <Field label="Domain" hint="Tes Level 2 menelusuri satu domain, jadi domain mengikuti tes.">
@@ -155,15 +282,17 @@ export default function QuestionForm({ token, test, question, domains, onCancel,
           </Field>
         )}
 
-        <Field label="Format Jawaban" htmlFor="q-tipe" required>
-          <select id="q-tipe" value={tipe} onChange={(e) => chooseType(e.target.value as AnswerType)} className={inputClass}>
-            {(Object.keys(TYPE_LABEL) as AnswerType[]).map((t) => (
-              <option key={t} value={t}>
-                {TYPE_LABEL[t]}
-              </option>
-            ))}
-          </select>
-        </Field>
+        {!simple && (
+          <Field label="Format Jawaban" htmlFor="q-tipe" required>
+            <SelectBox id="q-tipe" value={tipe} onChange={(e) => chooseType(e.target.value as AnswerType)}>
+              {(Object.keys(TYPE_LABEL) as AnswerType[]).map((t) => (
+                <option key={t} value={t}>
+                  {TYPE_LABEL[t]}
+                </option>
+              ))}
+            </SelectBox>
+          </Field>
+        )}
 
         <Field
           label="Kalimat Pengantar (opsional)"
@@ -174,12 +303,12 @@ export default function QuestionForm({ token, test, question, domains, onCancel,
             id="q-petunjuk"
             value={pengantar}
             onChange={(e) => setPengantar(e.target.value)}
-            placeholder="Contoh: Selama DUA (2) MINGGU terakhir, seberapa sering anak Anda…"
+            placeholder={simple ? "Masukkan kalimat pengantar..." : "Contoh: Selama DUA (2) MINGGU terakhir, seberapa sering anak Anda…"}
             className={inputClass}
           />
         </Field>
 
-        <Field label="Pertanyaan" htmlFor="q-teks" required error={show(errors.teks)}>
+        <Field label="Pertanyaan" htmlFor="q-teks" required error={show(errors.teks, "q-teks")}>
           <textarea
             id="q-teks"
             rows={3}
@@ -190,85 +319,154 @@ export default function QuestionForm({ token, test, question, domains, onCancel,
           />
         </Field>
 
-        <Field label="Pilihan Jawaban" required error={show(errors.opsi)}>
+        <Field label="Pilihan Jawaban" required error={show(errors.opsi, "opsi")}>
           <div className="space-y-3">
-            {opsi.map((o, i) => (
-              <div key={o.id ?? `new-${i}`} className="rounded-lg border border-slate-200 p-3">
-                <div className="flex items-center justify-between">
-                  <p className="text-sm font-semibold text-slate-800">Pilihan {i + 1}</p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setOpsiEdited(true);
-                      setOpsi((arr) => arr.filter((_, j) => j !== i));
-                    }}
-                    disabled={opsi.length <= MIN_OPTIONS}
-                    aria-label={`Hapus pilihan ${i + 1}`}
-                    className="rounded p-1.5 text-slate-400 transition hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent"
-                  >
-                    <TrashIcon />
-                  </button>
+            {opsi.map((o, i) =>
+              simple ? (
+                <div key={o.id ?? `new-${i}`} className="rounded-lg border border-slate-200 p-3 sm:p-4">
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm font-semibold text-slate-800">Pilihan {i + 1}</p>
+                    {trashButton(i)}
+                  </div>
+                  <div className="mt-2 grid gap-3 sm:grid-cols-3">
+                    <Mini id={`opsi-teks-${i}`} label="Label Jawaban" required>
+                      <input
+                        id={`opsi-teks-${i}`}
+                        value={o.teks}
+                        maxLength={255}
+                        onChange={(e) => editOption(i, { teks: e.target.value })}
+                        placeholder="Masukkan jawaban..."
+                        className={`${inputClass} mt-1`}
+                      />
+                    </Mini>
+                    <Mini id={`opsi-penjelasan-${i}`} label="Penjelasan (opsional)">
+                      <input
+                        id={`opsi-penjelasan-${i}`}
+                        value={o.penjelasan}
+                        maxLength={255}
+                        onChange={(e) => editOption(i, { penjelasan: e.target.value })}
+                        placeholder="Masukkan penjelasan..."
+                        className={`${inputClass} mt-1`}
+                      />
+                    </Mini>
+                    <Mini id={`opsi-kode-${i}`} label="Nilai/Kode" required>
+                      <div className="mt-1">
+                        <SelectBox
+                          id={`opsi-kode-${i}`}
+                          value={o.label}
+                          onChange={(e) => {
+                            const k = kodeInfo(e.target.value);
+                            editOption(i, { label: e.target.value, skor: k ? String(k.skor) : o.skor });
+                          }}
+                        >
+                          <option value="" disabled>
+                            Pilih nilai/kode
+                          </option>
+                          {/* Kode lama di luar daftar tetap ditampilkan agar tidak hilang saat diedit. */}
+                          {o.label && !kodeInfo(o.label) && (
+                            <option value={o.label} className="text-slate-900">
+                              {o.label} (skor {o.skor})
+                            </option>
+                          )}
+                          {kodeList.map((k) => (
+                            <option key={k.kode} value={k.kode} className="text-slate-900">
+                              {k.keterangan}
+                            </option>
+                          ))}
+                        </SelectBox>
+                      </div>
+                    </Mini>
+                  </div>
                 </div>
-                <div className="mt-2 grid gap-3 sm:grid-cols-[6rem_1fr_6rem]">
-                  <Mini id={`opsi-label-${i}`} label="Kode">
-                    <input
-                      id={`opsi-label-${i}`}
-                      value={o.label}
-                      maxLength={10}
-                      onChange={(e) => editOption(i, { label: e.target.value })}
-                      placeholder="0"
-                      className={`${inputClass} mt-1`}
-                    />
-                  </Mini>
-                  <Mini id={`opsi-teks-${i}`} label="Teks Jawaban">
-                    <input
-                      id={`opsi-teks-${i}`}
-                      value={o.teks}
-                      onChange={(e) => editOption(i, { teks: e.target.value })}
-                      placeholder="Masukkan teks jawaban"
-                      className={`${inputClass} mt-1`}
-                    />
-                  </Mini>
-                  <Mini id={`opsi-skor-${i}`} label="Skor">
-                    <input
-                      id={`opsi-skor-${i}`}
-                      type="number"
-                      min={0}
-                      value={o.skor}
-                      onChange={(e) => editOption(i, { skor: e.target.value })}
-                      className={`${inputClass} mt-1`}
-                    />
-                  </Mini>
+              ) : (
+                <div key={o.id ?? `new-${i}`} className="rounded-lg border border-slate-200 p-3">
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm font-semibold text-slate-800">Pilihan {i + 1}</p>
+                    {trashButton(i)}
+                  </div>
+                  <div className="mt-2 grid gap-3 sm:grid-cols-[6rem_1fr_6rem]">
+                    <Mini id={`opsi-label-${i}`} label="Kode">
+                      <input
+                        id={`opsi-label-${i}`}
+                        value={o.label}
+                        maxLength={10}
+                        onChange={(e) => editOption(i, { label: e.target.value })}
+                        placeholder="0"
+                        className={`${inputClass} mt-1`}
+                      />
+                    </Mini>
+                    <Mini id={`opsi-teks-${i}`} label="Teks Jawaban">
+                      <input
+                        id={`opsi-teks-${i}`}
+                        value={o.teks}
+                        onChange={(e) => editOption(i, { teks: e.target.value })}
+                        placeholder="Masukkan teks jawaban"
+                        className={`${inputClass} mt-1`}
+                      />
+                    </Mini>
+                    <Mini id={`opsi-skor-${i}`} label="Skor">
+                      <input
+                        id={`opsi-skor-${i}`}
+                        type="number"
+                        min={0}
+                        value={o.skor}
+                        onChange={(e) => editOption(i, { skor: e.target.value })}
+                        className={`${inputClass} mt-1`}
+                      />
+                    </Mini>
+                  </div>
                 </div>
-              </div>
-            ))}
-            {opsi.length < MAX_OPTIONS && (
-              <button
-                type="button"
-                onClick={() => {
-                  setOpsiEdited(true);
-                  setOpsi((arr) => [...arr, { label: String(arr.length), teks: "", skor: String(arr.length) }]);
-                }}
-                className="inline-flex items-center gap-1 text-sm font-medium text-brand-500 hover:underline"
-              >
-                <PlusIcon className="h-3.5 w-3.5" />
-                Tambah pilihan
-              </button>
+              ),
             )}
+
+            {opsi.length < MAX_OPTIONS &&
+              (simple ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpsiEdited(true);
+                    setOpsi((arr) => [...arr, emptyOption()]);
+                  }}
+                  className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-slate-300 py-3 text-sm font-medium text-slate-700 transition hover:border-[#3159DB] hover:bg-[#EAF0FE]/50 hover:text-[#3159DB]"
+                >
+                  <PlusIcon className="h-4 w-4" />
+                  Tambah Pilihan Jawaban
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpsiEdited(true);
+                    setOpsi((arr) => [...arr, { label: String(arr.length), teks: "", penjelasan: "", skor: String(arr.length) }]);
+                  }}
+                  className="inline-flex items-center gap-1 text-sm font-medium text-brand-500 hover:underline"
+                >
+                  <PlusIcon className="h-3.5 w-3.5" />
+                  Tambah pilihan
+                </button>
+              ))}
           </div>
         </Field>
 
         <Toggle
           checked={aktif}
           onChange={setAktif}
-          label="Status Pertanyaan"
-          description={aktif ? "Pertanyaan aktif dan akan muncul dalam tes" : "Pertanyaan tidak ditampilkan dalam tes"}
+          label={simple ? "Status Soal" : "Status Pertanyaan"}
+          description={
+            simple
+              ? aktif
+                ? "Soal aktif akan ditampilkan pada tes skrining"
+                : "Soal nonaktif tidak ditampilkan pada tes skrining"
+              : aktif
+                ? "Pertanyaan aktif dan akan muncul dalam tes"
+                : "Pertanyaan tidak ditampilkan dalam tes"
+          }
         />
 
         {serverError && <ErrorBanner message={serverError} />}
         <FormActions
           onCancel={onCancel}
-          disabled={saving}
+          disabled={saving || !valid}
           submitLabel={saving ? "Menyimpan..." : isNew ? "Simpan Pertanyaan" : "Simpan Perubahan"}
         />
       </form>
@@ -276,11 +474,12 @@ export default function QuestionForm({ token, test, question, domains, onCancel,
   );
 }
 
-function Mini({ id, label, children }: { id: string; label: string; children: React.ReactNode }) {
+function Mini({ id, label, required, children }: { id: string; label: string; required?: boolean; children: React.ReactNode }) {
   return (
     <div>
       <label htmlFor={id} className="block text-xs font-medium text-slate-600">
         {label}
+        {required && <span className="text-red-500"> *</span>}
       </label>
       {children}
     </div>
