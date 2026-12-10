@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SessionCard, primaryButtonClass, sessionInputClass } from "../../components/layout/SessionShell";
 import { InfoIcon } from "../../components/ui/Icons";
 import PlayIllustration from "../../components/ui/PlayIllustration";
@@ -8,29 +8,43 @@ import { validasiSesi, type SesiPublik } from "../../lib/publicApi";
 interface Props {
   onBack: () => void;
   onFound: (sesi: SesiPublik) => void;
+  /** Kode dari tautan undangan; langsung diperiksa tanpa perlu diketik. */
+  kodeAwal?: string | null;
 }
 
 /** Orang tua/wali memasukkan kode sesi yang diberikan pihak sekolah. */
-export default function JoinScreen({ onBack, onFound }: Props) {
-  const [kode, setKode] = useState("");
+export default function JoinScreen({ onBack, onFound, kodeAwal }: Props) {
+  const [kode, setKode] = useState(kodeAwal ?? "");
   const [error, setError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
+  const otomatis = useRef(false);
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (kode.trim().length !== 6) {
+  async function periksa(k: string) {
+    if (k.trim().length !== 6) {
       setError("Kode sesi terdiri dari 6 karakter.");
       return;
     }
     setChecking(true);
     try {
-      onFound(await validasiSesi(kode));
+      onFound(await validasiSesi(k));
     } catch (err) {
       setError(errorMessage(err));
     } finally {
       setChecking(false);
     }
   }
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    void periksa(kode);
+  }
+
+  // Dibuka dari tautan undangan: kode langsung diperiksa sekali (ref mencegah dobel di StrictMode).
+  useEffect(() => {
+    if (!kodeAwal || otomatis.current) return;
+    otomatis.current = true;
+    void periksa(kodeAwal);
+  }, [kodeAwal]);
 
   const lengkap = kode.length === 6;
 

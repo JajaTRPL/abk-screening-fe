@@ -23,6 +23,7 @@ import ConsentScreen from "./ConsentScreen";
 import { FollowUpListScreen, FollowUpReadyScreen, FollowUpSentScreen } from "./FollowUpScreens";
 import GuardianScreen, { type Guardian } from "./GuardianScreen";
 import JoinScreen from "./JoinScreen";
+import { hapusKodeDariUrl, kodeDariUrl } from "../../lib/sesiLink";
 import QuestionScreen from "./QuestionScreen";
 import SessionConfirmScreen from "./SessionConfirmScreen";
 import SubmitConfirmScreen from "./SubmitConfirmScreen";
@@ -68,6 +69,8 @@ function toSheet(soal: LembarSoal, lanjutanId: number | null): Sheet {
  */
 export default function StudentApp({ onExit }: { onExit: () => void }) {
   const [step, setStep] = useState<Step>("join");
+  /** Kode dari tautan undangan (#/skrining?kode=...), dipakai sekali saat halaman dibuka. */
+  const [kodeAwal, setKodeAwal] = useState<string | null>(kodeDariUrl);
   const [sesi, setSesi] = useState<SesiPublik | null>(null);
   const [anak, setAnak] = useState<AnakPublik | null>(null);
   const [konfirmasi, setKonfirmasi] = useState<KonfirmasiAnak | null>(null);
@@ -188,7 +191,10 @@ export default function StudentApp({ onExit }: { onExit: () => void }) {
       <SessionShell>
         <JoinScreen
           onBack={onExit}
+          kodeAwal={kodeAwal}
           onFound={(s) => {
+            setKodeAwal(null);
+            hapusKodeDariUrl();
             setSesi(s);
             go("session");
           }}

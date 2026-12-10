@@ -7,6 +7,7 @@ import { ConfirmDialog } from "../../../components/ui/Modal";
 import Pagination, { usePagination } from "../../../components/ui/Pagination";
 import { errorMessage } from "../../../lib/api";
 import { notifyCorner as toast } from "../../../lib/notify";
+import { linkSesi } from "../../../lib/sesiLink";
 import { formatTanggalPanjang, tanggalSesi } from "../../../lib/school";
 import {
   fetchHasilSesi,
@@ -188,13 +189,14 @@ function SessionHeader({ sesi }: { sesi: SesiDetail }) {
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(sesi.kode);
+      // Yang disalin tautan undangan: ditempel di browser atau diklik dari WhatsApp langsung ke konfirmasi sesi.
+      await navigator.clipboard.writeText(linkSesi(sesi.kode));
       setCopied(true);
-      toast.success(`Kode sesi ${sesi.kode} berhasil disalin`);
+      toast.success(`Tautan sesi ${sesi.kode} berhasil disalin`, "Bagikan ke orang tua/wali; tautan langsung membuka konfirmasi sesi.");
       setTimeout(() => setCopied(false), 2000);
     } catch {
       // Clipboard bisa ditolak browser (mis. bukan https); kode tetap terlihat di layar.
-      toast.error("Kode sesi gagal disalin", "Salin kode secara manual dari layar.");
+      toast.error("Tautan sesi gagal disalin", "Salin kode secara manual dari layar.");
     }
   }
 
@@ -225,7 +227,7 @@ function SessionHeader({ sesi }: { sesi: SesiDetail }) {
           className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#3159DB] bg-white py-1.5 text-xs font-semibold text-[#3159DB] transition hover:bg-[#EAF0FE]"
         >
           <CopyIcon className="h-3.5 w-3.5" />
-          {copied ? "Kode tersalin!" : "Salin Kode Sesi"}
+          {copied ? "Tautan tersalin!" : "Salin Tautan Sesi"}
         </button>
       </div>
     </div>

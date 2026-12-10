@@ -14,7 +14,9 @@ type Stage = "hero" | "login" | "school" | "superadmin" | "student";
 const HASH: Partial<Record<Stage, string>> = { login: "#/login", student: "#/skrining" };
 
 function stageFromHash(): Stage {
-  const found = (Object.entries(HASH) as [Stage, string][]).find(([, h]) => h === window.location.hash);
+  // Tautan undangan sesi memakai #/skrining?kode=..., jadi bagian setelah "?" diabaikan.
+  const path = window.location.hash.split("?")[0];
+  const found = (Object.entries(HASH) as [Stage, string][]).find(([, h]) => h === path);
   return found ? found[0] : "hero";
 }
 
@@ -33,7 +35,7 @@ export default function App() {
   function go(next: Stage) {
     setStage(next);
     const hash = HASH[next] ?? "";
-    if (window.location.hash !== hash) {
+    if (window.location.hash.split("?")[0] !== hash) {
       window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}${hash}`);
     }
     window.scrollTo({ top: 0 });
@@ -67,7 +69,8 @@ export default function App() {
   // Memulihkan sesi setelah refresh: token tersimpan diverifikasi ulang ke /auth/me.
   useEffect(() => {
     const saved = loadSession();
-    if (!saved) return;
+    // Halaman orang tua/wali (mis. dari tautan undangan sesi) tidak dialihkan ke dashboard walau ada akun yang masih masuk.
+    if (!saved || stageFromHash() === "student") return;
     let cancelled = false;
     fetchMe(saved.token)
       .then((s) => {
