@@ -8,7 +8,7 @@ import Pagination, { usePagination } from "../../../components/ui/Pagination";
 import { errorMessage } from "../../../lib/api";
 import { notifyCorner as toast } from "../../../lib/notify";
 import { linkSesi } from "../../../lib/sesiLink";
-import { formatTanggalPanjang, tanggalSesi } from "../../../lib/school";
+import { formatTanggalPanjang, konfirmasiAkhiriSesi, tanggalSesi } from "../../../lib/school";
 import {
   fetchHasilSesi,
   akhiriSesi,
@@ -53,7 +53,8 @@ function progresOf(r: HasilRow, sesiSelesai: boolean): Progres {
 }
 
 export default function SessionMonitorScreen({ token, sessionId, initialNotice, onBack, onViewResults, onViewStudent }: Props) {
-  const [confirmEnd, setConfirmEnd] = useState(false);
+  /** null = modal tertutup; angka = jumlah peserta yang masih mengerjakan saat tombol diklik. */
+  const [confirmEnd, setConfirmEnd] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -81,6 +82,18 @@ export default function SessionMonitorScreen({ token, sessionId, initialNotice, 
     const t = setInterval(reload, POLL_MS);
     return () => clearInterval(t);
   }, [status, reload]);
+
+  /** Angka dari polling bisa tertinggal hingga 5 detik, jadi jumlah yang masih mengerjakan diambil ulang. */
+  async function bukaKonfirmasi(cadangan: number) {
+    setBusy(true);
+    try {
+      setConfirmEnd((await fetchSesi(token, sessionId)).jumlah_belum_selesai);
+    } catch {
+      setConfirmEnd(cadangan);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function run(action: () => Promise<{ message: string }>) {
     setBusy(true);
@@ -137,7 +150,7 @@ export default function SessionMonitorScreen({ token, sessionId, initialNotice, 
       <Card className="sticky bottom-4 z-10 mt-4 flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-5">
         <ProgressSummary sesi={sesi} />
         {sesi.status === "aktif" ? (
-          <ActionButton onClick={() => setConfirmEnd(true)} disabled={busy}>
+          <ActionButton onClick={() => void bukaKonfirmasi(sesi.jumlah_belum_selesai)} disabled={busy}>
             Akhiri Sesi Skrining
           </ActionButton>
         ) : (
@@ -145,21 +158,14 @@ export default function SessionMonitorScreen({ token, sessionId, initialNotice, 
         )}
       </Card>
 
-      {confirmEnd && (
+      {confirmEnd !== null && (
         <ConfirmDialog
-          title="Akhiri sesi skrining?"
-          message={`${
-            sesi.jumlah_belum_selesai > 0
-              ? `${sesi.jumlah_belum_selesai} peserta belum menyelesaikan skrining. Mereka tetap dapat melanjutkan pengerjaan, tetapi orang tua/wali baru tidak dapat bergabung setelah sesi diakhiri.`
-              : "Orang tua/wali baru tidak dapat bergabung setelah sesi diakhiri."
-          }
-
-Hanya sesi ini yang akan diakhiri. Sesi aktif lain tidak terpengaruh.`}
+          {...konfirmasiAkhiriSesi(confirmEnd, "Hanya sesi ini yang akan diakhiri. Sesi aktif lain tidak terpengaruh.")}
           confirmLabel="Tetap Akhiri Sesi"
           cancelLabel="Kembali"
-          onCancel={() => setConfirmEnd(false)}
+          onCancel={() => setConfirmEnd(null)}
           onConfirm={() => {
-            setConfirmEnd(false);
+            setConfirmEnd(null);
             void run(() => akhiriSesi(token, sesi.id));
           }}
         />

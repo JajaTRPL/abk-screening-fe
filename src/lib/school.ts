@@ -69,3 +69,24 @@ export function toDateTimeInput(d: Date) {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
+
+/**
+ * Judul dan pesan modal "Akhiri Sesi". Bila masih ada orang tua/wali yang mengerjakan, modal
+ * menegaskannya supaya sekolah tidak mengakhiri sesi tanpa sadar.
+ * @param belum jumlah peserta yang belum menyelesaikan skrining (diambil ulang saat tombol diklik)
+ * @param penutup kalimat penutup khusus tiap layar
+ */
+export function konfirmasiAkhiriSesi(belum: number, penutup: string) {
+  if (belum > 0) {
+    return {
+      title: "Masih ada yang mengerjakan",
+      message: `${belum} orang tua/wali masih mengerjakan skrining. Apakah Anda yakin ingin mengakhiri sesi?
+
+Peserta yang sedang mengerjakan tetap dapat menyelesaikan pengisiannya, tetapi orang tua/wali baru tidak dapat bergabung. ${penutup}`,
+    };
+  }
+  return {
+    title: "Akhiri sesi skrining?",
+    message: `Orang tua/wali baru tidak dapat bergabung setelah sesi diakhiri. ${penutup}`,
+  };
+}

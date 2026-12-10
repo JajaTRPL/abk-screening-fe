@@ -12,7 +12,7 @@ import { errorMessage } from "../../../lib/api";
 import { notifyCorner as toast } from "../../../lib/notify";
 import { HASIL_HEADER, downloadRows, fetchAllHasil, hasilLine } from "../../../lib/exportCsv";
 import { eksporHasilPdf, eksporSesiZip } from "../../../lib/exportPdf";
-import { formatTanggalPanjang, tanggalSesi } from "../../../lib/school";
+import { formatTanggalPanjang, konfirmasiAkhiriSesi, tanggalSesi } from "../../../lib/school";
 import {
   TAHAP_LABEL,
   akhiriSesiSuperAdmin,
@@ -69,7 +69,8 @@ export default function SessionResultScreen({ token, sessionId, onBack, onViewSt
   const [pdfId, setPdfId] = useState<number | null>(null);
   const sekolah = typeof token === "string" ? token : null;
   const [desc, setDesc] = useState(false);
-  const [confirmEnd, setConfirmEnd] = useState(false);
+  /** null = modal tertutup; angka = jumlah peserta yang masih mengerjakan saat tombol diklik. */
+  const [confirmEnd, setConfirmEnd] = useState<number | null>(null);
   const [ending, setEnding] = useState(false);
 
   useEffect(() => {
@@ -155,6 +156,18 @@ export default function SessionResultScreen({ token, sessionId, onBack, onViewSt
 
   // Super Admin (cakupan baca-saja) tetap boleh mengakhiri sesi aktif sekolah mana pun.
   const bisaAkhiri = typeof token !== "string" && isReadOnly(token) && sesi.status === "aktif";
+
+  /** Jumlah yang masih mengerjakan diambil ulang: data halaman ini tidak diperbarui berkala. */
+  async function bukaKonfirmasi(cadangan: number) {
+    setEnding(true);
+    try {
+      setConfirmEnd((await fetchSesi(token, sessionId)).jumlah_belum_selesai);
+    } catch {
+      setConfirmEnd(cadangan);
+    } finally {
+      setEnding(false);
+    }
+  }
 
   async function akhiri() {
     if (typeof token === "string") return;
@@ -243,7 +256,7 @@ export default function SessionResultScreen({ token, sessionId, onBack, onViewSt
           <div className="flex flex-wrap items-center gap-2">
             {bisaAkhiri && (
               <button
-                onClick={() => setConfirmEnd(true)}
+                onClick={() => void bukaKonfirmasi(sesi.jumlah_belum_selesai)}
                 disabled={ending}
                 className="rounded-lg border border-red-200 bg-white px-4 py-2 text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-60"
               >
@@ -255,21 +268,14 @@ export default function SessionResultScreen({ token, sessionId, onBack, onViewSt
         }
       />
 
-      {confirmEnd && (
+      {confirmEnd !== null && (
         <ConfirmDialog
-          title="Akhiri sesi skrining?"
-          message={`${
-            sesi.jumlah_belum_selesai > 0
-              ? `${sesi.jumlah_belum_selesai} peserta belum menyelesaikan skrining. Mereka tetap dapat melanjutkan pengerjaan, tetapi orang tua/wali baru tidak dapat bergabung setelah sesi diakhiri.`
-              : "Orang tua/wali baru tidak dapat bergabung setelah sesi diakhiri."
-          }
-
-Sesi ${sesi.kode} milik sekolah ini akan diakhiri dan tidak dapat dibuka kembali.`}
+          {...konfirmasiAkhiriSesi(confirmEnd, `Sesi ${sesi.kode} milik sekolah ini akan diakhiri dan tidak dapat dibuka kembali.`)}
           confirmLabel="Tetap Akhiri Sesi"
           cancelLabel="Kembali"
-          onCancel={() => setConfirmEnd(false)}
+          onCancel={() => setConfirmEnd(null)}
           onConfirm={() => {
-            setConfirmEnd(false);
+            setConfirmEnd(null);
             void akhiri();
           }}
         />
