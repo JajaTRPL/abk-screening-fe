@@ -2,13 +2,14 @@ import { useRef, useState } from "react";
 import { SessionStatusBadge } from "../../../components/school/SessionBadges";
 import DataTable, { LinkButton, SortHeader, type Column } from "../../../components/ui/DataTable";
 import ErrorBanner from "../../../components/ui/ErrorBanner";
+import FilterSelect from "../../../components/ui/FilterSelect";
 import { Card } from "../../../components/ui/Form";
 import { CalendarIcon, GraduationIcon, SearchIcon } from "../../../components/ui/Icons";
 import PageHeader from "../../../components/ui/PageHeader";
 import Pagination, { usePagination } from "../../../components/ui/Pagination";
 import StartButton from "../../../components/ui/StartButton";
 import { formatTanggal, tanggalSesi } from "../../../lib/school";
-import { fetchSesiList, type SesiDto, type SessionStatus } from "../../../lib/schoolApi";
+import { SESSION_STATUS, fetchSesiList, type SesiDto, type SessionStatus } from "../../../lib/schoolApi";
 import { useApi } from "../../../lib/useApi";
 
 interface Props {
@@ -32,7 +33,8 @@ const isoTanggal = (s: SesiDto) => s.tanggal_pelaksanaan.slice(0, 10);
 export default function SessionsScreen({ token, onCreate, onOpen }: Props) {
   const [query, setQuery] = useState("");
   const [tanggal, setTanggal] = useState("");
-  const [asc, setAsc] = useState(false);
+  const [asc, setAsc] = useState<boolean | null>(null);
+  const [status, setStatus] = useState<SessionStatus | "">("");
   const dateRef = useRef<HTMLInputElement>(null);
 
   const { data, loading, error, reload } = useApi((signal) => fetchSesiList(token, { page: 1, limit: FETCH_LIMIT }, signal), [token]);
@@ -44,7 +46,9 @@ export default function SessionsScreen({ token, onCreate, onOpen }: Props) {
   const rows = all
     .filter((s) => !q || s.kode.toLowerCase().includes(q) || s.nama.toLowerCase().includes(q) || s.tes.nama.toLowerCase().includes(q))
     .filter((s) => !tanggal || isoTanggal(s) === tanggal)
-    .sort((a, b) => (asc ? 1 : -1) * isoTanggal(a).localeCompare(isoTanggal(b)) || b.id - a.id);
+    .filter((s) => !status || s.status === status)
+    // Bawaan: sesi yang terakhir dibuat di atas. Klik kolom Tanggal untuk urut tanggal.
+    .sort((a, b) => (asc === null ? b.id - a.id : (asc ? 1 : -1) * isoTanggal(a).localeCompare(isoTanggal(b)) || b.id - a.id));
   const pager = usePagination(rows, PER_PAGE);
 
   const header = (
@@ -78,7 +82,7 @@ export default function SessionsScreen({ token, onCreate, onOpen }: Props) {
     },
     {
       key: "tanggal",
-      header: <SortHeader label="Tanggal" active onClick={() => setAsc((v) => !v)} />,
+      header: <SortHeader label="Tanggal" active={asc !== null} onClick={() => setAsc((v) => (v === null ? false : !v))} />,
       cell: (s) => <span className="whitespace-nowrap text-slate-600">{formatTanggal(tanggalSesi(s.tanggal_pelaksanaan))}</span>,
     },
     { key: "peserta", header: "Peserta", cell: (s) => <span className="whitespace-nowrap text-slate-600">{s.jumlah_peserta} Siswa</span> },
@@ -97,6 +101,15 @@ export default function SessionsScreen({ token, onCreate, onOpen }: Props) {
       {header}
 
       <Card className="mt-6 flex flex-wrap items-center gap-3 p-4">
+        <FilterSelect
+          label="Filter status sesi"
+          value={status}
+          onChange={(v) => {
+            setStatus(v as SessionStatus | "");
+            pager.setPage(1);
+          }}
+          options={[["", "Semua Status"], ...(Object.keys(SESSION_STATUS) as SessionStatus[]).map((s): [string, string] => [s, SESSION_STATUS[s].label])]}
+        />
         {/* Tombol "Pilih Tanggal" membuka pemilih tanggal bawaan browser dari input tersembunyi. */}
         <label className="relative inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs transition hover:bg-slate-50">
           <CalendarIcon className="h-4 w-4 text-slate-500" />

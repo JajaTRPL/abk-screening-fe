@@ -233,11 +233,11 @@ export async function fetchSiswaDetail(token: string, id: number, signal?: Abort
   return (await api<SiswaDetail>(token, `/sekolah/siswa/${id}`, { signal })).data;
 }
 
-/** Semua siswa sekolah (per 100 baris), mis. untuk cek NISN ganda sebelum impor. */
-export async function fetchAllSiswa(token: string, signal?: AbortSignal) {
+/** Semua siswa sekolah (per 100 baris), mis. untuk cek NISN ganda sebelum impor. Bisa dibatasi kelas/pencarian. */
+export async function fetchAllSiswa(token: string, signal?: AbortSignal, q: { kelas_id?: number; search?: string } = {}) {
   const all: SiswaDto[] = [];
   for (let page = 1; ; page++) {
-    const res = await fetchSiswa(token, { page, limit: 100 }, signal);
+    const res = await fetchSiswa(token, { ...q, page, limit: 100 }, signal);
     all.push(...res.items);
     if (page >= res.pagination.totalPages) break;
   }

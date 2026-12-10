@@ -1,4 +1,4 @@
-/** Ekspor hasil skrining ke CSV di sisi browser (backend belum punya endpoint ekspor). */
+/** Ekspor hasil skrining ke CSV di sisi browser; hanya untuk super admin (ekspor PDF/ZIP backend khusus akun sekolah). */
 import { TAHAP_LABEL, fetchHasilSesi, type HasilRow, type SchoolAuth } from "./schoolApi";
 
 export function downloadRows(filename: string, rows: (string | number)[][]) {

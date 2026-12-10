@@ -33,7 +33,8 @@ export default function StudentsScreen({ token, initialNotice, onOpenClass, onAd
   const [deletingKelas, setDeletingKelas] = useState<KelasDto | null>(null);
   const [tahun, setTahun] = useState("");
   const [query, setQuery] = useState("");
-  const [asc, setAsc] = useState(true);
+  // null = kelas yang terakhir ditambahkan di atas; klik kolom nama untuk urut A–Z / Z–A.
+  const [asc, setAsc] = useState<boolean | null>(null);
   const [perPage, setPerPage] = useState(10);
 
   // Pesan dari halaman sebelumnya (mis. siswa berhasil ditambah) tampil sebagai toast.
@@ -47,7 +48,7 @@ export default function StudentsScreen({ token, initialNotice, onOpenClass, onAd
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     const hasil = kelas.filter((k) => (!tahun || k.tahun_ajaran === tahun) && (!q || k.nama.toLowerCase().includes(q)));
-    return hasil.sort((a, b) => (asc ? bandingNama(a, b) : bandingNama(b, a)));
+    return hasil.sort((a, b) => (asc === null ? b.id - a.id : asc ? bandingNama(a, b) : bandingNama(b, a)));
   }, [kelas, tahun, query, asc]);
   const { page, pages, setPage, slice, from, to, total } = usePagination(rows, perPage);
 
@@ -75,7 +76,7 @@ export default function StudentsScreen({ token, initialNotice, onOpenClass, onAd
   const columns: Column<KelasDto>[] = [
     {
       key: "nama",
-      header: <SortHeader label="Nama/Tingkatan Kelas" active onClick={() => setAsc((v) => !v)} />,
+      header: <SortHeader label="Nama/Tingkatan Kelas" active={asc !== null} onClick={() => setAsc((v) => (v === null ? true : !v))} />,
       cell: (k) => <span className="font-semibold text-slate-900">Kelas {k.nama}</span>,
       card: "title",
     },

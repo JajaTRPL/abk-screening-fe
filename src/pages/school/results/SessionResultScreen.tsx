@@ -11,6 +11,7 @@ import Pagination from "../../../components/ui/Pagination";
 import { errorMessage } from "../../../lib/api";
 import { notifyCorner as toast } from "../../../lib/notify";
 import { HASIL_HEADER, downloadRows, fetchAllHasil, hasilLine } from "../../../lib/exportCsv";
+import { eksporHasilPdf, eksporSesiZip } from "../../../lib/exportPdf";
 import { formatTanggalPanjang, tanggalSesi } from "../../../lib/school";
 import {
   TAHAP_LABEL,
@@ -65,6 +66,8 @@ export default function SessionResultScreen({ token, sessionId, onBack, onViewSt
   const [selected, setSelected] = useState<Map<number, HasilRow>>(new Map());
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [pdfId, setPdfId] = useState<number | null>(null);
+  const sekolah = typeof token === "string" ? token : null;
   const [desc, setDesc] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [ending, setEnding] = useState(false);
@@ -123,12 +126,30 @@ export default function SessionResultScreen({ token, sessionId, onBack, onViewSt
     setExporting(true);
     setExportError(null);
     try {
+      // Akun sekolah: ZIP berisi PDF per anak dari backend. Super admin (baca-saja): CSV di browser.
+      if (sekolah) {
+        await eksporSesiZip(sekolah, sessionId, kode, [...selected.keys()]);
+        return;
+      }
       const list = selected.size > 0 ? [...selected.values()] : await fetchAllHasil(token, sessionId);
       downloadRows(`hasil-sesi-${kode}.csv`, [HASIL_HEADER, ...list.map(hasilLine)]);
     } catch (err) {
       setExportError(errorMessage(err));
     } finally {
       setExporting(false);
+    }
+  }
+
+  async function unduhPdf(r: HasilRow) {
+    if (!sekolah || pdfId !== null || !sesiReq.data) return;
+    setPdfId(r.id);
+    setExportError(null);
+    try {
+      await eksporHasilPdf(sekolah, r.id, sesiReq.data.kode, r.siswa.nama);
+    } catch (err) {
+      setExportError(errorMessage(err));
+    } finally {
+      setPdfId(null);
     }
   }
 
@@ -188,7 +209,12 @@ export default function SessionResultScreen({ token, sessionId, onBack, onViewSt
       className: "text-right whitespace-nowrap",
       cell: (r) =>
         r.level1_selesai ? (
-          <LinkButton onClick={() => onViewStudent(r.id)}>Lihat Detail</LinkButton>
+          <span className="inline-flex items-center gap-3">
+            {sekolah && (
+              <LinkButton onClick={() => void unduhPdf(r)}>{pdfId === r.id ? "Mengunduh..." : "Unduh PDF"}</LinkButton>
+            )}
+            <LinkButton onClick={() => onViewStudent(r.id)}>Lihat Detail</LinkButton>
+          </span>
         ) : (
           <span className="text-xs text-slate-400">Belum ada hasil</span>
         ),

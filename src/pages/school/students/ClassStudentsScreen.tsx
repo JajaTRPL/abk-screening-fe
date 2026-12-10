@@ -1,13 +1,12 @@
 import { useEffect, useState } from "react";
-import DataTable, { LinkButton, type Column } from "../../../components/ui/DataTable";
+import DataTable, { LinkButton, SortHeader, type Column } from "../../../components/ui/DataTable";
 import ErrorBanner from "../../../components/ui/ErrorBanner";
 import { Card } from "../../../components/ui/Form";
 import { ArrowLeftIcon, SearchIcon } from "../../../components/ui/Icons";
 import PageHeader from "../../../components/ui/PageHeader";
-import Pagination from "../../../components/ui/Pagination";
-import { JENIS_KELAMIN, fetchKelas, fetchSiswa, type KelasDto, type SiswaDto } from "../../../lib/schoolApi";
+import Pagination, { usePagination } from "../../../components/ui/Pagination";
+import { JENIS_KELAMIN, fetchAllSiswa, fetchKelas, type KelasDto, type SiswaDto } from "../../../lib/schoolApi";
 import { notifyCorner as toast } from "../../../lib/notify";
-import { serverPager } from "../../../lib/serverPager";
 import { useApi } from "../../../lib/useApi";
 
 interface Props {
@@ -28,7 +27,6 @@ const PER_PAGE = 10;
 export default function ClassStudentsScreen({ token, kelasId, kelasNama, initialNotice, onBack, onImport, onOpenStudent, onAddStudent, onEditStudent }: Props) {
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
 
   // Pesan dari halaman sebelumnya (mis. siswa berhasil diubah) tampil sebagai toast.
   useEffect(() => {
@@ -38,24 +36,37 @@ export default function ClassStudentsScreen({ token, kelasId, kelasNama, initial
   useEffect(() => {
     const t = setTimeout(() => {
       setSearch(query.trim());
-      setPage(1);
     }, 300);
     return () => clearTimeout(t);
   }, [query]);
 
+  // Backend mengurutkan nama A–Z tanpa pilihan urutan; siswa satu kelas diambil semua lalu diurutkan di sini
+  // agar siswa yang baru ditambahkan tampil paling atas.
   const { data, loading, error, reload } = useApi(
-    (signal) => fetchSiswa(token, { kelas_id: kelasId, page, limit: PER_PAGE, search }, signal),
-    [token, kelasId, page, search],
+    (signal) => fetchAllSiswa(token, signal, { kelas_id: kelasId, search }),
+    [token, kelasId, search],
   );
+  const [asc, setAsc] = useState<boolean | null>(null);
   // Daftar kelas untuk pilihan kelas di form tambah/ubah.
   const kelasReq = useApi((signal) => fetchKelas(token, signal), [token]);
 
-  const rows = data?.items ?? [];
+  const sorted = [...(data ?? [])].sort((a, b) => (asc === null ? b.id - a.id : (asc ? 1 : -1) * a.nama.localeCompare(b.nama, "id")));
+  const pager = usePagination(sorted, PER_PAGE);
+  const rows = pager.slice;
 
   const columns: Column<SiswaDto>[] = [
     {
       key: "nama",
-      header: "Nama Lengkap",
+      header: (
+        <SortHeader
+          label="Nama Lengkap"
+          active={asc !== null}
+          onClick={() => {
+            setAsc((v) => (v === null ? true : !v));
+            pager.setPage(1);
+          }}
+        />
+      ),
       card: "title",
       cell: (c) => (
         <button onClick={() => onOpenStudent(c)} className="text-left font-semibold text-[#3159DB] hover:underline">
@@ -82,7 +93,7 @@ export default function ClassStudentsScreen({ token, kelasId, kelasNama, initial
       </button>
       <PageHeader
         title={`Kelas ${kelasNama}`}
-        subtitle={data ? `${data.pagination.total} siswa` : "Memuat siswa..."}
+        subtitle={data ? `${data.length} siswa` : "Memuat siswa..."}
         action={
           <div className="flex flex-wrap gap-2">
             <button onClick={onImport} className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-50">
@@ -121,7 +132,7 @@ export default function ClassStudentsScreen({ token, kelasId, kelasNama, initial
             empty={loading ? "Memuat siswa..." : search ? "Tidak ada siswa yang cocok." : "Belum ada siswa di kelas ini."}
           />
         )}
-        <Pagination {...serverPager(data?.pagination, rows.length)} unit="data" onChange={setPage} />
+        {sorted.length > 0 && <Pagination {...pager} unit="data" onChange={pager.setPage} />}
       </Card>
     </>
   );

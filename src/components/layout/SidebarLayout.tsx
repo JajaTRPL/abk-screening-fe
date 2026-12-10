@@ -1,4 +1,6 @@
+import { useState } from "react";
 import Brand from "../ui/Brand";
+import { ConfirmDialog } from "../ui/Modal";
 import { LogoutIcon, type HomeIcon } from "../ui/Icons";
 
 export interface NavItem<P extends string> {
@@ -32,10 +34,11 @@ export default function SidebarLayout<P extends string>({
   floating,
   children,
 }: Props<P>) {
+  const [confirmLogout, setConfirmLogout] = useState(false);
   const logoutButton = onLogout && (
     <button
       type="button"
-      onClick={onLogout}
+      onClick={() => setConfirmLogout(true)}
       aria-label="Keluar"
       title="Keluar"
       className="ml-auto shrink-0 rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
@@ -109,6 +112,20 @@ export default function SidebarLayout<P extends string>({
       </div>
 
       {floating}
+
+      {confirmLogout && onLogout && (
+        <ConfirmDialog
+          title="Keluar dari SIPENA?"
+          message="Anda perlu masuk kembali untuk mengakses dashboard."
+          confirmLabel="Keluar"
+          cancelLabel="Batal"
+          onCancel={() => setConfirmLogout(false)}
+          onConfirm={() => {
+            setConfirmLogout(false);
+            onLogout();
+          }}
+        />
+      )}
     </div>
   );
 }

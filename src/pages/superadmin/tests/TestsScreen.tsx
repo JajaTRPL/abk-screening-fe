@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import ActiveBadge from "../../../components/ui/ActiveBadge";
 import DataTable, { LinkButton, SortHeader, type Column } from "../../../components/ui/DataTable";
 import ErrorBanner from "../../../components/ui/ErrorBanner";
+import FilterSelect from "../../../components/ui/FilterSelect";
 import { Card } from "../../../components/ui/Form";
 import { SearchIcon } from "../../../components/ui/Icons";
 import Modal from "../../../components/ui/Modal";
@@ -18,7 +19,7 @@ import TestFormModal from "./TestFormModal";
 
 const PER_PAGE = 10;
 
-type SortKey = Extract<TestListQuery["sortBy"], "nama" | "level">;
+type SortKey = Extract<TestListQuery["sortBy"], "nama" | "level" | "created_at">;
 
 interface Props {
   token: string;
@@ -26,7 +27,9 @@ interface Props {
 }
 
 export default function TestsScreen({ token, onOpen }: Props) {
-  const [sort, setSort] = useState<{ key: SortKey; asc: boolean }>({ key: "level", asc: true });
+  const [sort, setSort] = useState<{ key: SortKey; asc: boolean }>({ key: "created_at", asc: false }); // terbaru di atas
+  const [level, setLevel] = useState<1 | 2 | "">("");
+  const [status, setStatus] = useState<"aktif" | "nonaktif" | "">("");
   const [page, setPage] = useState(1);
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
@@ -44,8 +47,8 @@ export default function TestsScreen({ token, onOpen }: Props) {
   }, [query]);
 
   const { data, loading, error, reload } = useApi(
-    (signal) => fetchTests(token, { page, limit: PER_PAGE, search, sortBy: sort.key, sortOrder: sort.asc ? "asc" : "desc" }, signal),
-    [token, page, search, sort.key, sort.asc],
+    (signal) => fetchTests(token, { page, limit: PER_PAGE, search, level, status, sortBy: sort.key, sortOrder: sort.asc ? "asc" : "desc" }, signal),
+    [token, page, search, level, status, sort.key, sort.asc],
   );
   const rows = data?.items ?? [];
   const pager = serverPager(data?.pagination, rows.length);
@@ -116,8 +119,26 @@ export default function TestsScreen({ token, onOpen }: Props) {
         action={<StartButton label="Buat Tes Skrining" onClick={() => setCreating(true)} />}
       />
 
-      <Card className="mt-6 p-3">
-        <label className="flex max-w-sm items-center gap-2 rounded-lg bg-slate-50 px-3 py-1.5">
+      <Card className="mt-6 flex flex-wrap gap-2 p-3">
+        <FilterSelect
+          label="Filter level"
+          value={String(level)}
+          onChange={(v) => {
+            setLevel(v === "" ? "" : (Number(v) as 1 | 2));
+            setPage(1);
+          }}
+          options={[["", "Semua Level"], ["1", "Level 1"], ["2", "Level 2"]]}
+        />
+        <FilterSelect
+          label="Filter status"
+          value={status}
+          onChange={(v) => {
+            setStatus(v as typeof status);
+            setPage(1);
+          }}
+          options={[["", "Semua Status"], ["aktif", "Aktif"], ["nonaktif", "Nonaktif"]]}
+        />
+        <label className="flex min-w-0 flex-1 items-center gap-2 rounded-lg bg-slate-50 px-3 py-1.5 sm:max-w-sm">
           <SearchIcon className="h-4 w-4 shrink-0 text-slate-400" />
           <input
             value={query}
@@ -138,7 +159,7 @@ export default function TestsScreen({ token, onOpen }: Props) {
               rows={rows}
               columns={columns}
               rowKey={(t) => String(t.id)}
-              empty={loading ? "Memuat tes skrining..." : search ? "Tidak ada tes yang cocok." : "Belum ada tes skrining."}
+              empty={loading ? "Memuat tes skrining..." : search || level || status ? "Tidak ada tes yang cocok." : "Belum ada tes skrining."}
             />
           </div>
         )}

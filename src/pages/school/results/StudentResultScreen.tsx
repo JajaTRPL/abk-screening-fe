@@ -5,6 +5,8 @@ import { Card } from "../../../components/ui/Form";
 import { CheckCircleIcon, ChevronDownIcon, ChevronRightIcon, CopyIcon, InfoIcon, WarningIcon } from "../../../components/ui/Icons";
 import { notifyCorner as toast } from "../../../lib/notify";
 import { downloadRows } from "../../../lib/exportCsv";
+import { eksporHasilPdf } from "../../../lib/exportPdf";
+import { errorMessage } from "../../../lib/api";
 import { formatTanggalPanjang, tanggalSesi } from "../../../lib/school";
 import {
   HUBUNGAN_LABEL,
@@ -75,6 +77,7 @@ function ringkasanSkor(tes: HasilTes): [string, string | number][] {
 
 export default function StudentResultScreen({ token, hasilId, onBackToList, onBack, breadcrumb, compact }: Props) {
   const { data: h, error, reload } = useApi((signal) => fetchHasil(token, hasilId, signal), [token, hasilId]);
+  const [exporting, setExporting] = useState(false);
 
   if (!h) {
     return error ? <ErrorBanner message={error} onRetry={reload} /> : <p className="text-sm text-slate-500">Memuat hasil...</p>;
@@ -94,6 +97,19 @@ export default function StudentResultScreen({ token, hasilId, onBackToList, onBa
   // Teks Level 1 dari backend (teks_level_1, Fagan); teks cadangan hanya bila backend tidak mengirimnya.
   const artiL1 = h.teks_level_1?.arti ?? (perluTindakLanjut ? ARTI_DEFAULT : ARTI_TIDAK_PERLU);
   const rekomendasiL1 = h.teks_level_1 ? h.teks_level_1.rekomendasi : perluTindakLanjut ? REKOMENDASI_DEFAULT : null;
+
+  /** Akun sekolah: PDF laporan dari backend. Super admin (baca-saja): CSV di browser. */
+  async function ekspor(d: HasilDetail) {
+    if (typeof token !== "string") return exportCsv(d);
+    setExporting(true);
+    try {
+      await eksporHasilPdf(token, hasilId, d.sesi.kode, d.siswa.nama);
+    } catch (err) {
+      toast.error("Ekspor hasil gagal", errorMessage(err));
+    } finally {
+      setExporting(false);
+    }
+  }
 
   function exportCsv(d: HasilDetail) {
     downloadRows(`hasil-${d.sesi.kode}-${d.siswa.nama.replace(/\s+/g, "-").toLowerCase()}.csv`, [
@@ -138,7 +154,7 @@ export default function StudentResultScreen({ token, hasilId, onBackToList, onBa
       {!compact && (
         <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-bold text-slate-900 sm:text-[28px]">Hasil Skrining Detail</h1>
-          <ExportButton onClick={() => exportCsv(h)} />
+          <ExportButton busy={exporting} label={typeof token === "string" ? "Ekspor PDF" : "Ekspor Hasil"} onClick={() => void ekspor(h)} />
         </div>
       )}
 
@@ -158,7 +174,7 @@ export default function StudentResultScreen({ token, hasilId, onBackToList, onBa
         </dl>
         {compact && (
           <div className="shrink-0">
-            <ExportButton onClick={() => exportCsv(h)} />
+            <ExportButton busy={exporting} label={typeof token === "string" ? "Ekspor PDF" : "Ekspor Hasil"} onClick={() => void ekspor(h)} />
           </div>
         )}
       </Card>

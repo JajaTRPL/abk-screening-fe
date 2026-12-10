@@ -56,6 +56,8 @@ export interface TestListQuery {
   page: number;
   limit: number;
   search?: string;
+  level?: 1 | 2 | "";
+  status?: "aktif" | "nonaktif" | "";
   sortBy: "nama" | "level" | "created_at" | "jumlah_pertanyaan";
   sortOrder: "asc" | "desc";
 }

@@ -9,6 +9,7 @@ import PageHeader from "../../../components/ui/PageHeader";
 import Pagination, { usePagination } from "../../../components/ui/Pagination";
 import { errorMessage } from "../../../lib/api";
 import { downloadSessionsCsv } from "../../../lib/exportCsv";
+import { MAKS_SESI_EKSPOR, eksporBanyakSesiZip } from "../../../lib/exportPdf";
 import { formatTanggal, tanggalSesi } from "../../../lib/school";
 import { SESSION_STATUS, fetchSesiList, type SchoolAuth, type SesiDto, type SessionStatus } from "../../../lib/schoolApi";
 import { useApi } from "../../../lib/useApi";
@@ -26,7 +27,7 @@ interface Props {
   title?: string;
   subtitle?: string;
   breadcrumb?: React.ReactNode;
-  /** Tampilkan filter status sesi (dipakai di detail sekolah super admin). */
+  /** Tampilkan filter status sesi (bawaan: ya). */
   statusFilter?: boolean;
 }
 
@@ -36,12 +37,12 @@ export default function ResultsListScreen({
   title = "Hasil Sesi Skrining",
   subtitle = "Laporan detail performa & indikasi awal siswa hasil skrining.",
   breadcrumb,
-  statusFilter,
+  statusFilter = true,
 }: Props) {
   const [status, setStatus] = useState<SessionStatus | "">("");
   const [query, setQuery] = useState("");
   const [tanggal, setTanggal] = useState("");
-  const [asc, setAsc] = useState(false);
+  const [asc, setAsc] = useState<boolean | null>(null);
   /** Sesi yang dicentang, tetap tersimpan saat pindah halaman. */
   const [selected, setSelected] = useState<Map<number, SesiDto>>(new Map());
   const [exporting, setExporting] = useState(false);
@@ -55,7 +56,8 @@ export default function ResultsListScreen({
   const filtered = (data?.items ?? [])
     .filter((s) => !q || s.kode.toLowerCase().includes(q) || s.nama.toLowerCase().includes(q) || s.tes.nama.toLowerCase().includes(q))
     .filter((s) => !tanggal || isoTanggal(s) === tanggal)
-    .sort((a, b) => (asc ? 1 : -1) * isoTanggal(a).localeCompare(isoTanggal(b)) || b.id - a.id);
+    // Bawaan: sesi yang terakhir dibuat di atas. Klik kolom Tanggal untuk urut tanggal.
+    .sort((a, b) => (asc === null ? b.id - a.id : (asc ? 1 : -1) * isoTanggal(a).localeCompare(isoTanggal(b)) || b.id - a.id));
   const pager = usePagination(filtered, PER_PAGE);
   const rows = pager.slice;
 
@@ -78,6 +80,14 @@ export default function ResultsListScreen({
       // Tanpa pilihan: semua sesi yang tampil sesuai cari/tanggal/status.
       let sesi = selected.size ? [...selected.values()] : filtered;
       sesi = sesi.sort((a, b) => b.tanggal_pelaksanaan.localeCompare(a.tanggal_pelaksanaan) || b.id - a.id);
+      // Akun sekolah: ZIP berisi satu PDF per sesi dari backend (maks. 10 sesi). Super admin: CSV di browser.
+      if (typeof token === "string") {
+        if (sesi.length === 0) throw new Error("Tidak ada sesi untuk diekspor.");
+        if (sesi.length > MAKS_SESI_EKSPOR)
+          throw new Error(`Maksimal ${MAKS_SESI_EKSPOR} sesi sekali ekspor. Centang sesi yang ingin diekspor (saat ini ${sesi.length}).`);
+        await eksporBanyakSesiZip(token, sesi.map((x) => x.id));
+        return;
+      }
       await downloadSessionsCsv(token, sesi, `hasil-skrining-${new Date().toISOString().slice(0, 10)}.csv`);
     } catch (err) {
       setExportError(errorMessage(err));
@@ -105,7 +115,7 @@ export default function ResultsListScreen({
     },
     { key: "kode", header: "ID Sesi", cell: (s) => <span className="font-bold text-slate-900">{s.kode}</span> },
     { key: "nama", header: "Nama Sesi Skrining", card: "title", cell: (s) => <span className="text-slate-700 lg:font-normal">{s.nama}</span> },
-    { key: "tanggal", header: <SortHeader label="Tanggal" active onClick={() => setAsc((v) => !v)} />, cell: (s) => <span className="whitespace-nowrap text-slate-600">{formatTanggal(tanggalSesi(s.tanggal_pelaksanaan))}</span> },
+    { key: "tanggal", header: <SortHeader label="Tanggal" active={asc !== null} onClick={() => setAsc((v) => (v === null ? false : !v))} />, cell: (s) => <span className="whitespace-nowrap text-slate-600">{formatTanggal(tanggalSesi(s.tanggal_pelaksanaan))}</span> },
     { key: "peserta", header: "Peserta", cell: (s) => <span className="whitespace-nowrap text-slate-600">{s.jumlah_peserta} Siswa</span> },
     { key: "status", header: "Status", card: "badge", cell: (s) => <SessionStatusBadge status={s.status} /> },
     {
